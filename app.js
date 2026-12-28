@@ -66,10 +66,23 @@ async function refresh() {
   $('count').textContent = s.events + ' events';
   $('alerts').replaceChildren();
   $('history').replaceChildren();
+  const open=s.alerts.filter(a=>a.status==='Open').length;
+  $('opened').textContent=open;
+  $('reviewed').textContent=s.alerts.length-open;
+  $('peak').textContent=s.alerts.length?Math.max(...s.alerts.map(a=>a.score)):'—';
+  $('bars').replaceChildren();
+  for(const a of [...s.alerts].sort((a,b)=>b.ts-a.ts).slice(0,30)){
+    const bar=el('i');
+    bar.style.height=a.score+'%';
+    bar.title='Alert '+a.id+' · '+a.score+'/100';
+    $('bars').append(bar);
+  }
   for (const a of s.alerts) {
+    if($('filter').selectedIndex&&a.status!==$('filter').value)continue;
     const row = card('alerts', '#'+a.id+' · '+a.actor+' · '+a.status,
       a.kind+' • '+JSON.parse(a.evidence).length+' in 60 s • risk '+a.score+'/100\n'+
       new Date(a.ts*1000).toISOString()+'\nEvidence '+JSON.parse(a.evidence).join(', '));
+    row.dataset.state=a.status;
     const note = el('input');
     note.placeholder = 'Review note';
     note.setAttribute('aria-label','Review note for alert '+a.id);
@@ -90,3 +103,5 @@ bind('import',async ()=>{
 });
 
 refresh().catch(err => $('status').textContent = err.message);
+
+$('filter').onchange=()=>refresh().catch(e=>$('status').textContent=e.message);

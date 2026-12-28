@@ -10,37 +10,64 @@
 </head>
 <body>
 <main>
-<nav aria-label="Workspace">
-<b><i aria-hidden="true"></i>SENTINEL</b><span>Security operations</span>
-<span id="count"></span></nav>
-<header>
-<svg aria-hidden="true" viewBox="0 0 300 170" fill="none" stroke="currentColor">
-<defs><linearGradient id="glow" x2="1" y2="1"><stop stop-color="white"/><stop offset=".45" stop-color="currentColor"/><stop offset="1" stop-color="#02685f"/></linearGradient></defs>
-<circle cx="155" cy="86" r="22" opacity=".45"/><circle cx="155" cy="86" r="44" opacity=".45"/><circle cx="155" cy="86" r="66" opacity=".45"/><circle cx="155" cy="86" r="83" opacity=".45"/><path d="M155 86L155 3A83 83 0 0 1 231 53Z" fill="url(#glow)"/><path d="M30 87H270M155 0V170"/><g fill="white"><circle cx="185" cy="60" r="5"/><circle cx="119" cy="120" r="3"/><circle cx="96" cy="50" r="4"/></g></svg>
-<small>Collect · Detect · Review</small>
-<h1>Event review</h1>
-<p>Review authorized logs locally. No automated blocking or external monitoring.</p>
-</header>
-<div class="bar"><strong>Local workspace</strong><div id="status" role="status">Ready</div></div>
+<nav>
+<b>
+<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+<path d="M16 2L28 7V16Q27 24 16 30Q5 24 4 16V7Z M7 16H12L15 10L19 22L22 16H26"/>
+</svg>SENTINEL</b>
+<a href="#monitor">Overview</a>
+<a href="#alerts">Triage</a>
+<a href="#history">Audit log</a>
+<span id="count"></span>
+</nav>
+<div class="row">
+<h1>Event console</h1>
+<small>Offline log analysis</small></div>
+<div class="metrics" id="monitor">
+<div class="box">
+<small>Open alerts</small>
+<b id="opened">0</b></div>
+<div class="box">
+<small>Reviewed alerts</small>
+<b id="reviewed">0</b></div>
+<div class="box">
+<small>Peak risk / 100</small>
+<b id="peak">—</b></div>
+<div class="box chart">
+<small>Risk by alert · latest first</small>
+<div id="bars"></div>
+</div></div>
+<div class="bar">
+<small>Local workspace</small>
+<div role="status" id="status">Ready</div></div>
 <div class="grid">
 <section>
-<h2>Import events</h2>
-<p>Rules flag three failed logins or ten API requests by one actor in 60 seconds. Times are Unix seconds or ISO with timezone.</p>
-<label>JSON array · synthetic example<textarea id=log rows=11>
-</textarea>
+<div class="bar">
+<h2>Alert queue</h2>
+<select id="filter" aria-label="Filter alerts">
+<option>All alerts</option>
+<option>Open</option>
+<option>Acknowledged</option>
+<option>False positive</option>
+</select></div>
+<div id="alerts" class="empty" data-help="No matching alerts. Import a sample or change the filter."></div>
+</section>
+<div class="stack">
+<aside>
+<div class="row">
+<div class="radar" aria-hidden="true"></div>
+<h2>Event intake</h2></div>
+<p>Flag 3 failed logins or 10 API calls by one actor in 60 seconds. Scores use fixed rule weights.</p>
+<label>JSON array · synthetic events<textarea id="log" rows="7"></textarea>
 </label>
-<button id=import>Import and evaluate</button>
-<h2>Review history</h2>
-<div id=history>
-</div>
-</section>
+<button id="import">Import and evaluate →</button>
+</aside>
 <section>
-<h2>Alerts</h2>
-<p>Risk scores are fixed rule weights. Review the evidence before classifying an alert.</p>
-<div id="alerts" aria-live="polite"></div>
-</section>
+<h2>Review log</h2>
+<div id="history" class="empty" data-help="No decisions recorded yet."></div>
+</section></div>
 </div>
-<footer>SENTINEL &nbsp; / &nbsp; Data stays on this computer</footer>
+<footer>SENTINEL &nbsp; / &nbsp; Local data only</footer>
 </main>
 </body>
 </html>
