@@ -11,6 +11,9 @@ import service
 ROOT = Path(__file__).resolve().parent
 ASSETS = {"/": ("ui.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/style.css": ("style.css", "text/css")}
+ASSETS["/events"] = ("events.html", "text/html")
+ASSETS["/audit"] = ("audit.html", "text/html")
+ASSETS["/pages.js"] = ("pages.js", "text/javascript")
 LIMIT = 8 * 1024 * 1024
 
 
@@ -43,6 +46,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.command == "GET" and self.path in ASSETS:
             filename, mime = ASSETS[self.path]
             return self.respond(200, (ROOT / filename).read_bytes(), mime)
+        if self.path == "/api/events" and self.command == "GET":
+            with closing(database(self.server.path)) as db:
+                return self.respond(200, service.rows(db, "SELECT id,actor,ts,kind FROM events ORDER BY ts DESC LIMIT 500"))
         if self.path == "/api/state" and self.command == "GET":
             action = "state"
         elif self.command == "POST" and self.path in service.ROUTES:
