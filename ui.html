@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SENTINEL · Event review</title>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js">
+</script>
+</head>
+<body>
+<main>
+<header>
+<span id="count">
+</span>
+<small>SENTINEL / LOCAL</small>
+<h1>Event review</h1>
+<p>Review authorized logs locally. No automated blocking or external monitoring.</p>
+</header>
+<div id="status" role="status">Ready</div>
+<div class="grid">
+<section>
+<h2>Import events</h2>
+<p>Rules flag three failed logins or ten API requests by one actor in 60 seconds. Times are Unix seconds or ISO with timezone.</p>
+<label>JSON array · synthetic example<textarea id=log rows=11>
+</textarea>
+</label>
+<button id=import>Import and evaluate</button>
+<h2>Review history</h2>
+<div id=history>
+</div>
+</section>
+<section>
+<h2>Alerts</h2>
+<p>Risk scores are fixed rule weights. Review the evidence before classifying an alert.</p>
+<div id=alerts>
+</div>
+</section>
+</div>
+</main>
+</body>
+</html>
