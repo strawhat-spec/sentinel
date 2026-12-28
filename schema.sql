@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, actor TEXT, kind TEXT, ts INTEGER);
+CREATE INDEX IF NOT EXISTS timeline ON events(actor,kind,ts);
+CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY, actor TEXT, kind TEXT, ts INTEGER, score INTEGER, evidence TEXT, status TEXT DEFAULT 'Open', UNIQUE(actor,kind,ts));
+CREATE TABLE IF NOT EXISTS reviews(id INTEGER PRIMARY KEY, alert INTEGER REFERENCES alerts, decision TEXT, note TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP);
+PRAGMA user_version=1;

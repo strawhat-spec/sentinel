@@ -1,0 +1,94 @@
+:root{--bg:#081619;--panel:#102327;--line:#284346;--ink:#ebfffa;--muted:#a3c2c2;--accent:#5cf0c5;--on:#082421;--r:12px;}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding:28px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;accent-color:var(--accent)}
+main{width:min(1360px,94%);margin:auto;padding-bottom:36px}
+nav,.row,.bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+nav{height:auto;min-height:76px;border-bottom:1px solid var(--line);margin-bottom:22px}
+nav b{font-size:19px;letter-spacing:.14em;margin-right:20px;display:flex;align-items:center;gap:12px}
+nav svg{width:32px;height:32px;color:var(--accent)}
+nav a{font-size:14px;text-decoration:none;color:var(--muted);padding:7px}
+nav a:hover{color:var(--ink)}
+#count{margin-left:auto;font-weight:650;color:var(--accent)}
+.bar{justify-content:space-between;margin:16px 0}
+#status{font-weight:600;font-size:14px}
+small,.tag,footer{font:600 12px/1.6 ui-monospace,monospace;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+footer{margin-top:32px;border-top:1px solid var(--line);padding:18px 0}
+h1,h2,h3,p{margin:0 0 12px}
+h1{font-size:clamp(32px,3vw,50px);letter-spacing:-.05em;line-height:1.1}
+h2{font-size:20px;letter-spacing:-.035em}
+h3{font-size:16px}
+p{white-space:pre-wrap;color:var(--muted)}
+section,aside,dialog,.box{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:23px;min-width:0;color:inherit;overflow-wrap:anywhere}
+.grid{display:grid;gap:18px;align-items:start}
+.stack{display:grid;gap:16px;min-width:0}
+article{margin-top:14px;padding:16px;background:var(--bg);border-radius:calc(var(--r)*.7);border:1px solid var(--line);overflow-wrap:anywhere}
+article p{font-size:14px;margin-bottom:6px}
+button,input,textarea,select,section a{font:inherit;color:inherit;max-width:100%}
+input:not([type=checkbox]),textarea,select{display:block;background:var(--bg);border:1px solid var(--line);border-radius:9px;width:100%;padding:11px 12px;margin:6px 0 14px;color:var(--ink)}
+textarea{resize:vertical;min-height:118px}
+input[type=file]{font-size:13px}
+label{display:block;font-size:14px;font-weight:550;color:var(--muted);margin:9px 0}
+button,section a{display:inline-block;cursor:pointer;text-decoration:none;background:var(--accent);color:var(--on);padding:11px 16px;border:1px solid transparent;border-radius:10px;font-size:14px;font-weight:700;margin:4px 5px 4px 0;transition:transform .2s,filter .2s}
+button:hover,section a:hover{transform:translateY(-2px);filter:brightness(1.09)}
+button:disabled{opacity:.56;cursor:progress}
+.minor{background:var(--panel);color:var(--accent);border-color:var(--line)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+summary{cursor:pointer;color:var(--accent);font-weight:650}
+details[open] summary{margin-bottom:12px}
+dialog{width:min(640px,94vw);padding:36px}
+dialog::backdrop{background:#10122988;backdrop-filter:blur(6px)}
+.empty:empty:after{content:attr(data-help);display:block;text-align:center;padding:28px 12px;border:1px dashed var(--line);color:var(--muted);border-radius:var(--r);margin-top:16px}
+meter,progress{width:100%;height:10px}
+img,canvas{max-width:100%}
+[hidden]{display:none!important}
+
+.grid{grid-template-columns:minmax(0,1.65fr) minmax(0,1fr)}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr) 2fr;gap:12px}
+.metrics b{display:block;font:600 38px monospace;color:var(--accent)}
+#peak,#opened{color:#ffbc74}
+.chart{background:repeating-linear-gradient(0deg,#142d32 0 1px,transparent 1px 16px)}
+#bars{display:flex;gap:6px;align-items:end;height:56px}
+#bars meter{max-width:45px;flex:1;height:100%;writing-mode:vertical-lr;direction:rtl}
+#bars i{display:block;flex:1;max-width:42px;background:linear-gradient(#75ffdb,#196f63);border-radius:3px;transform-origin:bottom;animation:grow .65s ease-out}
+@keyframes grow{from{transform:scaleY(0)}}
+.radar{width:56px;height:56px;border-radius:50%;background:conic-gradient(transparent 65%,#5cf0c599),repeating-radial-gradient(transparent 0 7px,#5cf0c555 8px 9px);animation:sweep 4s linear infinite}
+@keyframes sweep{to{transform:rotate(1turn)}}
+.bar{margin:10px 0}select{width:auto;margin:0}
+#log,#alerts p{font:13px/1.55 monospace}
+#alerts h3{color:#ffbc74}#alerts article[data-state="Acknowledged"] h3{color:var(--accent)}
+#alerts article{border-left:3px solid #ffbc74}
+#alerts article:not([data-state="Open"]){border-left-color:var(--accent)}
+#alerts input{margin-bottom:4px}
+@media(max-width:800px){.metrics{grid-template-columns:1fr 1fr}.box{padding:12px}}
+@media(max-width:900px){
+main .grid,main .workspace{display:flex;flex-direction:column;align-items:stretch}
+main{width:94%}section,aside,.box{padding:16px}
+nav{padding:12px 0;gap:6px}nav b{margin-right:0}nav a{order:3}nav #count{font-size:12px}
+main .row{gap:6px}main .wide{grid-column:auto}
+input,textarea{font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+nav [aria-current]{background:var(--panel);border:1px solid var(--line);border-radius:30px;color:var(--accent);padding:7px 16px;font-weight:bold}
+nav a{transition:color .2s,transform .2s}
+nav a:hover{transform:translateY(-2px)}
+.deck{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(315px,100%),1fr));align-items:start}
+.deck article{background:var(--panel);padding:22px;margin:0;min-width:0;transition:border-color .3s}
+.deck article:hover{border-color:var(--accent)}
+.work{max-width:1000px;margin:30px auto}
+.work>h1{margin-bottom:24px}
+.work>section{margin:14px 0}
+.work a{color:var(--accent);background:none}
+.rail{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.rail>*{flex:1;min-width:min(200px,100%)}
+.rail input,.rail select{margin:0}
+#status{overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference){
+@view-transition{navigation:auto}
+.work{animation:arrive .48s cubic-bezier(.2,.75,.2,1)}
+.deck article{animation:arrive .5s both}
+.deck article:nth-child(2){animation-delay:.08s}
+.deck article:nth-child(3){animation-delay:.16s}
+}
+@keyframes arrive{from{opacity:0;transform:translateX(-12px)}}

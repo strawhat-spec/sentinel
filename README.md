@@ -1,15 +1,56 @@
-# SENTINEL — Security monitoring
+# SENTINEL — Event review
 
-Standalone browser demo by Muhammad Taimoor. Review synthetic login events. Time is in seconds. This demo flags the first group of three failed logins per user within one minute. No live monitoring.
+**Local development version 0.3** · Muhammad Taimoor
 
-## Run
-Open index.html, or run `python -m http.server 8080 --bind 127.0.0.1` here and visit http://127.0.0.1:8080. Use sample data. Inputs are in memory and reset on reload.
+Import authorized JSON events with unique IDs, actor aliases and Unix or timezone-aware timestamps. Review suspicious activity with evidence and decision history.
 
-## Architecture and tests
-The form, browser logic and presentation live in index.html. No external dependencies, database, accounts or server API. Run `node test.mjs` with Node 24 for core checks. Browser UI testing is separate.
+## Start locally
+
+Use Python 3.12 with SQLite support. Run these commands in this repository.
+
+    python -m venv .venv
+    source .venv/bin/activate
+    python -m pip install -r requirements.txt
+    python server.py
+
+On Windows PowerShell, replace the second command with **.\.venv\Scripts\Activate.ps1**.
+
+Open [the local app](http://127.0.0.1:8102/). Set the PORT environment variable to change the port. Stop with Ctrl+C.
+
+## Workspace pages
+
+- `/` — Event console
+- `/events` — Event archive
+- `/audit` — Review history
+
+## Try it
+
+Import the sample twice. The first batch produces two alerts. The second adds no events. Enter a review note and classify an alert.
+
+## Architecture
+
+- server.py serves the frontend and JSON API over loopback.
+- service.py implements application logic. schema.sql creates version 1 tables in local-data/sentinel.db on startup.
+- ui.html, app.js and style.css provide the separate frontend.
+- Read current state with GET /api/state. Send JSON via POST to /api/events, /api/reviews. See test_api.py for examples.
+- Run **python -m unittest -v** for real HTTP tests against temporary databases and **node --check app.js** for syntax checks.
+
+## Boundaries
+
+Single-user development server with no accounts, TLS or production isolation. Keep it on loopback. Use trusted sample data. Local data persists unencrypted across restarts. Do not commit local data or environments.
+
+Three failures or ten requests within 60 seconds trigger fixed scores of 75 or 55. Accepted kinds are login_failure, login_success and api_request. Late events can affect grouping. No blocking, live access or external monitoring. Use pseudonyms.
 
 ## Next milestone
-Add independent API spike rules and a persistent review history.
 
-## Publishing
-Use this folder alone as the root of the sentinel repository. Optional static hosting can serve index.html. Review visibility and license before publishing. No hosting enabled by this package.
+Measure precision on representative logs and add retention controls.
+
+## Previous demo
+
+The earlier standalone prototype remains in index.html with node test.mjs for its original smoke tests. It runs independently and does not use the new API. Use **python server.py** for the full local version.
+
+## Release boundary
+
+The Python server is the entry point for the local product. The legacy index.html is a separate browser example. Do not expose the loopback development server to public traffic. A public release requires user isolation, resource quotas, persistent storage, backups and monitoring.
+
+Run `python -m unittest -v` and `node --check pages.js` before review.

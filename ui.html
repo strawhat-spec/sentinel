@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SENTINEL · Event console</title>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js">
+</script>
+</head>
+<body>
+<main>
+<nav>
+<b>
+<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+<path d="M16 2L28 7V16Q27 24 16 30Q5 24 4 16V7Z M7 16H12L15 10L19 22L22 16H26"/>
+</svg>SENTINEL</b>
+<a href="/" aria-current="page">Event console</a>
+<a href="/events">Event archive</a>
+<a href="/audit">Review history</a>
+<span id="count"></span></nav>
+
+<div class="row">
+<h1>Event console</h1>
+<small>Offline log analysis</small></div>
+<div class="metrics" id="monitor">
+<div class="box">
+<small>Open alerts</small>
+<b id="opened">0</b></div>
+<div class="box">
+<small>Reviewed alerts</small>
+<b id="reviewed">0</b></div>
+<div class="box">
+<small>Peak risk / 100</small>
+<b id="peak">—</b></div>
+<div class="box chart">
+<small>Risk by alert · latest first</small>
+<div id="bars"></div>
+</div></div>
+<div class="bar">
+<small>Local workspace</small>
+<div role="status" id="status">Ready</div></div>
+<div class="grid">
+<section>
+<div class="bar">
+<h2>Alert queue</h2>
+<select id="filter" aria-label="Filter alerts">
+<option>All alerts</option>
+<option>Open</option>
+<option>Acknowledged</option>
+<option>False positive</option>
+</select></div>
+<div id="alerts" class="empty" data-help="No matching alerts. Import a sample or change the filter."></div>
+</section>
+<div class="stack">
+<aside>
+<div class="row">
+<div class="radar" aria-hidden="true"></div>
+<h2>Event intake</h2></div>
+<p>Flag 3 failed logins or 10 API calls by one actor in 60 seconds. Scores use fixed rule weights.</p>
+<label>JSON array · synthetic events<textarea id="log" rows="7"></textarea>
+</label>
+<button id="import">Import and evaluate →</button>
+</aside>
+<section>
+<h2>Review log</h2>
+<div id="history" class="empty" data-help="No decisions recorded yet."></div>
+</section></div>
+</div>
+<footer>SENTINEL &nbsp; / &nbsp; Local data only</footer>
+</main>
+</body>
+</html>

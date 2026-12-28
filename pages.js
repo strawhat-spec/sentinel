@@ -1,0 +1,86 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, text = '') => {
+  const item = document.createElement(tag);
+  item.textContent = text;
+  return item;
+};
+async function api(route = 'state', data) {
+  const res = await fetch('/api/' + route, data === undefined ? {} : {
+    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data)
+  });
+  const result = await res.json();
+  if (!res.ok) throw Error(result.error || 'Unable to process request');
+  return result;
+}
+function bind(control, action) {
+  if (typeof control === 'string') control = $(control);
+  control.onclick = async () => {
+    control.disabled = true;
+    $('status').textContent = 'Working…';
+    try {
+      const message = await action();
+      $('status').textContent = typeof message === 'string' ? message : 'Updated';
+    } catch (err) {
+      $('status').textContent = err.message;
+    } finally {
+      control.disabled = false;
+    }
+  };
+}
+function button(text, action) {
+  const b = el('button', text);
+  b.className = 'minor';
+  bind(b, action);
+  return b;
+}
+function card(id, heading, text) {
+  const item = el('article');
+  item.append(el('h3', heading), el('p', text));
+  $(id).append(item);
+  return item;
+}
+function bytes(file) {
+  if (file.size > 5242880) throw Error('Choose a file up to 5 MiB');
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(',')[1]);
+    reader.onerror = () => reject(Error('File read failed'));
+    reader.readAsDataURL(file);
+  });
+}
+function save(name, content, type = 'text/plain') {
+  const link = el('a');
+  link.href = URL.createObjectURL(new Blob([content], {type}));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+}
+
+const route=location.pathname.slice(1);
+const feedback=message=>$('status').textContent=message;
+function option(select,label,value){
+  const opt=el('option',label); opt.value=value; select.append(opt);
+}
+function renderList(items,draw){
+  $('list').replaceChildren();
+  for(const item of items)draw(item);
+}
+async function start(){
+  const state=await api();
+
+  const logs=route==='events'?await api('events'):state.reviews;
+  let visible=[];
+  const filter=()=>{
+    visible=logs.filter(x=>JSON.stringify(x).toLowerCase().includes($('find').value.toLowerCase()));
+    $('count').textContent=visible.length+' of '+logs.length;
+    renderList(visible,x=>{
+      if(route==='events')card('list',x.actor+' · '+x.kind,x.id+' / '+new Date(x.ts*1000).toISOString());
+      else card('list','#'+x.alert+' · '+x.decision,x.created+' UTC · '+x.note);
+    });
+  };
+  $('find').oninput=filter;filter();
+  $('export').onclick=()=>save(route+'.json',JSON.stringify(visible,null,2),'application/json');
+
+}
+start().catch(e=>feedback(e.message));

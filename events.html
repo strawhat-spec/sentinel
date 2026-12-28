@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SENTINEL · Event archive</title>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/pages.js">
+</script>
+</head>
+<body>
+<main>
+<nav>
+<b>
+<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+<path d="M16 2L28 7V16Q27 24 16 30Q5 24 4 16V7Z M7 16H12L15 10L19 22L22 16H26"/>
+</svg>SENTINEL</b>
+<a href="/">Event console</a>
+<a href="/events" aria-current="page">Event archive</a>
+<a href="/audit">Review history</a>
+<span id="count"></span></nav>
+<div class="bar"><small>Local / Event archive</small><div id="status" role="status">Ready</div></div>
+<div class="work"><h1>Event archive</h1><p>Search the last 500 imported events by actor, identifier or type. Times are UTC.</p><div class="rail"><label>Find event<input type="search" id="find" placeholder="Actor, type or ID"></label><button id="export">Export filtered JSON</button></div><div id="list" class="deck empty" data-help="No matching records yet. Return to the workspace to create one."></div></div>
+<footer>SENTINEL · Local workspace</footer></main></body></html>
