@@ -1,0 +1,30 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>SENTINEL | Security monitoring</title><style>*{box-sizing:border-box}body{background:#f5efff;color:#211530;font:17px/1.55 system-ui;margin:0}main{max-width:780px;margin:auto;padding:5vw}h1{margin:5px 0;font-size:40px}button,input,textarea{font:inherit;border-radius:14px;border:1px solid #d7c8ed;padding:10px 14px;max-width:100%;margin:6px 3px}input:not([type=checkbox]),textarea,output{display:block;width:100%;margin:10px 0}textarea{height:155px;font:15px/1.5 monospace}button{background:#5929bb;color:white;cursor:pointer}button:disabled{opacity:.5}output{white-space:pre-wrap;overflow-wrap:anywhere;background:white;padding:20px;border-radius:15px}canvas{width:49%;border-radius:12px}small{color:#6324bc;font-weight:bold}</style><main><small>LOCAL DEMO / SECURITY MONITORING</small><h1>SENTINEL</h1><p>Review synthetic login events. Time is in seconds. This demo flags the first group of three failed logins per user within one minute. No live monitoring.</p><textarea aria-label="Sample event array" id=log>[{"id":"1","user":"demo","second":8,"result":"fail"},
+ {"id":"2","user":"demo","second":12,"result":"fail"},
+ {"id":"3","user":"demo","second":49,"result":"fail"}]</textarea><button id=go>Analyze events</button><button id=ack disabled>Mark reviewed</button><output id=out aria-live=polite>Ready. Data resets on reload.</output></main>
+<script>
+const by=id=>document.getElementById(id),report=s=>by('out').textContent=s
+function detect(raw){
+ const rows=JSON.parse(raw)
+ if(!Array.isArray(rows)||rows.length>5000)throw Error('Use an array of up to 5,000 events.')
+ const seen=new Set(),groups=new Map(),alerts=[]
+ for(let row of rows){
+ if(!row||typeof row.id!=='string'||!row.id||!Number.isSafeInteger(row.second)||row.second<0||typeof row.user!=='string'||!['fail','ok'].includes(row.result))throw Error('Check event ID, seconds, user and result.')
+ if(seen.has(row.id))continue
+ seen.add(row.id)
+ if(row.result==='fail'){if(!groups.has(row.user))groups.set(row.user,[]);groups.get(row.user).push(row)}
+ }
+ for(let [user,list] of groups){
+ list.sort((a,b)=>a.second-b.second)
+ for(let i=2;i<list.length;i++)if(list[i].second-list[i-2].second<=60){
+ alerts.push(user+' • 3 failures within 60 seconds • events '+list.slice(i-2,i+1).map(r=>r.id).join(', '));break}
+ }
+ return alerts
+}
+function init(){
+ by('go').onclick=()=>{by('ack').disabled=true;try{let a=detect(by('log').value);report(a.join('\n')||'No repeated failures detected.');by('ack').disabled=!a.length}catch{report('Invalid log. Follow the example format.')}}
+ by('log').oninput=()=>{by('ack').disabled=true;report('Run again after editing.')}
+ by('ack').onclick=()=>{report(by('out').textContent+'\nReviewed locally');by('ack').disabled=true}
+}
+
+init()
+</script></html>
