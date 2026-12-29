@@ -72,7 +72,15 @@ async function start(){
   const logs=route==='events'?await api('events'):state.reviews;
   let visible=[];
   const filter=()=>{
-    visible=logs.filter(x=>JSON.stringify(x).toLowerCase().includes($('find').value.toLowerCase()));
+    const query=$('find').value.trim().toLowerCase();
+    visible=logs.filter(x=>{
+      const fields=route==='events'
+        ? [x.actor,x.kind,x.id,new Date(x.ts*1000).toISOString()]
+        : ['#'+x.alert,x.decision,x.created+' UTC',x.note];
+      return fields.join(' ').toLowerCase().includes(query)||JSON.stringify(x).toLowerCase().includes(query);
+    });
+    $('export').disabled=!visible.length;
+    feedback(visible.length?'':logs.length?'No matches. Clear your search to see all entries.':'No entries yet. Import events in the dashboard first.');
     $('count').textContent=visible.length+' of '+logs.length;
     renderList(visible,x=>{
       if(route==='events')card('list',x.actor+' · '+x.kind,x.id+' / '+new Date(x.ts*1000).toISOString());
@@ -84,3 +92,4 @@ async function start(){
 
 }
 start().catch(e=>feedback(e.message));
+
