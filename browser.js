@@ -7,6 +7,7 @@ async function api(route='state',data){
     const raw=localStorage.getItem(storageKey)
     const db=raw?JSON.parse(raw):{logs:[],alerts:[],reviews:[]}
     const result=await processRequest(db,route,data)
+    if(['state'].includes(route) || (route==="events"&&!data))return result
     const updated=JSON.stringify(db)
     if(updated!==raw){
       requireInput(updated.length<1800000,'Local storage limit reached. Export your work before clearing it.')
@@ -38,7 +39,7 @@ function processRequest(db,route,data){
  }
  if(!data)return logs
  const input=data.events
- requireInput(Array.isArray(input)&&input.length>0&&input.length<=2000,'Enter 1–2000 authorized events.')
+ requireInput(Array.isArray(input)&&input.length>0&&input.length<=5000,'Enter 1–5000 authorized events.')
  const ids=new Map(logs.map(e=>[e.id,e]))
  let inserted=0
  for(const row of input){

@@ -41,6 +41,15 @@ with sync_playwright() as pw:
  see('#count','13 of 13')
  p.fill('#find','missing')
  assert p.is_disabled('#export')
+ p.goto(url)
+ p.evaluate('''async()=>{await api('events',{events:Array.from({length:4987},(_,i)=>({actor:'actor',id:'case-'+i,kind:'note',time:i}))})}''')
+ p.goto(url+'/events')
+ see('#count','5000 of 5000')
+ assert p.locator('#list article').count()==50
+ click('button:text("Next")')
+ see('#list','case-37')
+ p.fill('#find','case-4986')
+ see('#count','1 of 5000')
  for width in [360,1280]:
   p.set_viewport_size({'width':width,'height':820})
   for path in ['']+routes.split():
