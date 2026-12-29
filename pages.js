@@ -70,26 +70,42 @@ async function start(){
   const state=await api();
 
   const logs=route==='events'?await api('events'):state.reviews;
-  let visible=[];
+  const index=logs.map(x=>{
+    const fields=route==='events'
+      ? [x.actor,x.kind,x.id,new Date(x.ts*1000).toISOString()]
+      : ['#'+x.alert,x.decision,x.created+' UTC',x.note]
+    return (fields.join(' ')+' '+JSON.stringify(x)).toLowerCase()
+  })
+  let visible=[],offset=0
+  const controls=el('div'),label=el('span')
+  controls.className='rail'
+  const previous=button('Previous',()=>{offset-=50;render()})
+  const next=button('Next',()=>{offset+=50;render()})
+  controls.append(previous,label,next)
+  $('list').before(controls)
+  function render(){
+    controls.hidden=visible.length<=50
+    previous.disabled=offset===0
+    next.disabled=offset+50>=visible.length
+    label.textContent=(offset+1)+'–'+Math.min(offset+50,visible.length)+' of '+visible.length
+    renderList(visible.slice(offset,offset+50),x=>{
+      if(route==='events')card('list',x.actor+' · '+x.kind,x.id+' / '+new Date(x.ts*1000).toISOString())
+      else card('list','#'+x.alert+' · '+x.decision,x.created+' UTC · '+x.note)
+    })
+  }
   const filter=()=>{
-    const query=$('find').value.trim().toLowerCase();
-    visible=logs.filter(x=>{
-      const fields=route==='events'
-        ? [x.actor,x.kind,x.id,new Date(x.ts*1000).toISOString()]
-        : ['#'+x.alert,x.decision,x.created+' UTC',x.note];
-      return fields.join(' ').toLowerCase().includes(query)||JSON.stringify(x).toLowerCase().includes(query);
-    });
+    const query=$('find').value.trim().toLowerCase()
+    visible=logs.filter((_,i)=>index[i].includes(query))
+    offset=0
+    render()
     $('export').disabled=!visible.length;
     feedback(visible.length?'':logs.length?'No matches. Clear your search to see all entries.':'No entries yet. Import events in the dashboard first.');
     $('count').textContent=visible.length+' of '+logs.length;
-    renderList(visible,x=>{
-      if(route==='events')card('list',x.actor+' · '+x.kind,x.id+' / '+new Date(x.ts*1000).toISOString());
-      else card('list','#'+x.alert+' · '+x.decision,x.created+' UTC · '+x.note);
-    });
   };
   $('find').oninput=filter;filter();
   $('export').onclick=()=>save(route+'.json',JSON.stringify(visible,null,2),'application/json');
 
 }
 start().catch(e=>feedback(e.message));
+
 
