@@ -1,0 +1,71 @@
+'use strict'
+const storageKey='sentinel.workspace.v1'
+function requireInput(ok,message){if(!ok)throw Error(message)}
+function localTime(){return new Date().toISOString().slice(0,19).replace('T',' ')}
+async function api(route='state',data){
+  const execute=async()=>{
+    const raw=localStorage.getItem(storageKey)
+    const db=raw?JSON.parse(raw):{logs:[],alerts:[],reviews:[]}
+    const result=await processRequest(db,route,data)
+    const updated=JSON.stringify(db)
+    if(updated!==raw){
+      requireInput(updated.length<1800000,'Local storage limit reached. Export your work before clearing it.')
+      localStorage.setItem(storageKey,updated)
+    }
+    return result
+  }
+  requireInput(navigator.locks,'Please use a browser with Web Locks over HTTPS.')
+  return navigator.locks.request(storageKey,execute)
+}
+document.getElementById('eraseLocal').onclick=async()=>{
+  if(confirm('Permanently clear this app’s saved data in this browser?')){
+    await navigator.locks.request(storageKey,()=>localStorage.removeItem(storageKey))
+    location.assign('/')
+  }
+}
+addEventListener('storage',event=>{
+  if(event.key===storageKey)document.getElementById('status').textContent='Data changed in another tab. Reload to see the latest version.'
+})
+function processRequest(db,route,data){
+ const {logs,alerts,reviews}=db
+ if(route==='state')return {events:logs.length,alerts,reviews}
+ if(route==='reviews'){
+   const a=alerts.find(x=>x.id===data.id)
+   requireInput(a&&['Open','False positive','Acknowledged'].includes(data.decision)&&data.note.length<=500,'Check alert and note length (500 characters max).')
+   a.status=data.decision
+   reviews.unshift({alert:a.id,decision:a.status,note:data.note,created:localTime()})
+   return
+ }
+ if(!data)return logs
+ const input=data.events
+ requireInput(Array.isArray(input)&&input.length>0&&input.length<=2000,'Enter 1–2000 authorized events.')
+ const ids=new Map(logs.map(e=>[e.id,e]))
+ let inserted=0
+ for(const row of input){
+   requireInput(row&&[row.id,row.kind,row.actor].every(x=>typeof x==='string'&&x.trim()&&x.length<=120),'Each event needs a short ID, kind and actor.')
+   const ts=typeof row.time==='number'?row.time:/(Z|[+-]\d\d:\d\d)$/i.test(row.time)?Date.parse(row.time)/1000:NaN
+   requireInput(Number.isFinite(ts)&&ts>=0&&ts<253402300800,'Use Unix seconds or a date with timezone.')
+   const e={id:row.id,actor:row.actor,kind:row.kind,ts}
+   if(ids.has(row.id)){
+     requireInput(JSON.stringify(ids.get(row.id))===JSON.stringify(e),'Conflicting event ID '+row.id)
+     continue
+   }
+   ids.set(row.id,e);logs.push(e);inserted++
+ }
+ requireInput(logs.length<=5000,'Local limit is 5000 events.')
+ const windows=new Map(),known=new Set(alerts.map(a=>a.evidence))
+ for(const e of [...logs].sort((a,b)=>a.ts-b.ts)){
+   const limit=e.kind==='login_failure'?3:e.kind==='api_request'?10:0
+   if(!limit)continue
+   const key=JSON.stringify([e.actor,e.kind])
+   const group=(windows.get(key)||[]).filter(x=>e.ts-x.ts<=60)
+   group.push(e)
+   if(group.length===limit){
+     const evidence=JSON.stringify(group.map(x=>x.id))
+     if(!known.has(evidence))alerts.unshift({...e,id:alerts.length+1,evidence,score:limit===3?80:60,status:'Open'})
+     group.length=0
+   }
+   windows.set(key,group)
+ }
+ return {inserted,duplicates:input.length-inserted}
+}
