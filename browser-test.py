@@ -51,6 +51,12 @@ with sync_playwright() as pw:
  see('#count','13 of 13')
  see('#breakdown','Unique actors: 2')
  see('#breakdown','api_request (10)')
+ click('button:text("Filter this actor") >> nth=0')
+ assert p.input_value('#actor') in ['account-7','client-8']
+ see('#breakdown','Unique actors: 1')
+ click('button:text("Clear actor filter") >> nth=0')
+ see('#count','13 of 13')
+ assert p.input_value('#find')=='2023-11-14'
  p.fill('#actor','account-')
  assert not p.inner_text('#breakdown')
  assert p.is_disabled('#export')

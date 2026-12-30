@@ -93,7 +93,18 @@ async function start(){
     next.disabled=offset+50>=visible.length
     label.textContent=(offset+1)+'–'+Math.min(offset+50,visible.length)+' of '+visible.length
     renderList(visible.slice(offset,offset+50),x=>{
-      if(route==='events')card('list',x.actor+' · '+x.kind,x.id+' / '+new Date(x.ts*1000).toISOString())
+      if(route==='events'){
+        const row=card('list',x.actor+' · '+x.kind,x.id+' / '+new Date(x.ts*1000).toISOString())
+        const selected=$('actor').value.trim()===x.actor
+        const focus=el('button',selected?'Clear actor filter':'Filter this actor')
+        focus.className='minor'
+        focus.onclick=()=>{
+          $('actor').value=selected?'':x.actor
+          filter()
+          $('actor').focus()
+        }
+        row.append(focus)
+      }
       else card('list','#'+x.alert+' · '+x.decision,x.created+' UTC · '+x.note)
     })
   }
