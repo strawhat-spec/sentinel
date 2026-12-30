@@ -140,6 +140,10 @@ with sync_playwright() as pw:
  p.goto(url+'/events')
  see('#breakdown','Peak 60 seconds from 1970-01-01 00:00:58 UTC (3)')
  see('#breakdown','Busiest minute: 1970-01-01 00:00:00 UTC (2)')
+ with p.expect_download() as burst:click('button:text("Download peak events")')
+ assert sorted(e['ts'] for e in json.loads(burst.value.path().read_text()))==[58,59,60]
+ p.fill('#find','absent-actor-9999')
+ assert not p.get_by_text('Download peak events').count()
  assert not errors,errors
  q=b.new_page()
  q.goto(url)

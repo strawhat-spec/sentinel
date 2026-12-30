@@ -161,6 +161,13 @@ async function start(){
           if(size>best){best=size;at=times[start]}
         }
         $('breakdown').append(el('span',' · Peak 60 seconds from '+utc(at)+' ('+best+')'))
+        const peakExport=el('button','Download peak events')
+        peakExport.className='minor'
+        peakExport.onclick=()=>{
+          const burst=visible.filter(e=>e.ts>=at&&e.ts<at+60)
+          save('peak-events.json',JSON.stringify(burst,null,2),'application/json')
+        }
+        $('breakdown').append(peakExport)
         $('breakdown').append(el('span',' · Event window: '+utc(earliest)+
           (latest===earliest?'':' to '+utc(latest)+' · '+(latest-earliest)+' seconds elapsed')))
       }
