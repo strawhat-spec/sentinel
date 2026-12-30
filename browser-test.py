@@ -170,6 +170,33 @@ with sync_playwright() as pw:
  p.fill('#find','absent-actor-9999')
  assert not p.get_by_text('Download peak events').count()
  assert not errors,errors
+ # A fresh browser profile recovers unfinished intake and review notes.
+ r=b.new_page()
+ r.goto(url)
+ r.fill('#log','unfinished invalid JSON')
+ r.reload()
+ assert r.input_value('#log')=='unfinished invalid JSON'
+ r.click('#import')
+ assert r.input_value('#log')=='unfinished invalid JSON'
+ r.reload()
+ assert r.input_value('#log')=='unfinished invalid JSON'
+ r.click('#discardDraft')
+ assert 'sample-0' in r.input_value('#log')
+ r.click('#import')
+ r.locator('#count').filter(has_text='13 events').wait_for()
+ note=r.get_by_role('textbox',name='Review note for alert 1')
+ note.fill('Unsubmitted review')
+ r.reload()
+ assert r.get_by_role('textbox',name='Review note for alert 1').input_value()=='Unsubmitted review'
+ r.locator('article').filter(has=r.get_by_role('textbox',name='Review note for alert 1')).get_by_role('button',name='Acknowledged',exact=True).click()
+ r.locator('#history').filter(has_text='Unsubmitted review').wait_for()
+ r.reload()
+ assert r.get_by_role('textbox',name='Review note for alert 1').input_value()==''
+ r.fill('#log','will clear')
+ r.on('dialog',lambda d:d.accept())
+ with r.expect_navigation():r.click('#eraseLocal')
+ assert r.evaluate("!Object.keys(localStorage).some(k=>k.startsWith(draftPrefix))")
+ r.close()
  q=b.new_page()
  q.goto(url)
  assert q.evaluate("!localStorage.getItem(storageKey)||localStorage.getItem(storageKey)!=="+repr(p.evaluate("localStorage.getItem(storageKey)")))
