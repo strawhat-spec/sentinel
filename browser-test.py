@@ -59,6 +59,11 @@ with sync_playwright() as pw:
  p.fill('#find','2023-11-14')
  see('#count','13 of 13')
  see('#breakdown','Unique actors: 2')
+ click('summary:text("Activity timeline")')
+ assert p.locator('details progress').count()<=12
+ click('details button:enabled >> nth=0')
+ see('details [role=status]','actors')
+ click('summary:text("Activity timeline")')
  see('#breakdown','api_request (10)')
  click('button:text("Filter this actor") >> nth=0')
  assert p.input_value('#actor') in ['account-7','client-8']
