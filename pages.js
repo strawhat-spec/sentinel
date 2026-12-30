@@ -152,6 +152,15 @@ async function start(){
       if(visible.length){
         const utc=t=>new Date(t*1000).toISOString().replace('T',' ').replace('.000Z',' UTC')
         $('breakdown').append(el('span',' · Busiest minute: '+utc(peakMinute)+' ('+peakCount+')'))
+        // Count [start, start + 60) independently of calendar boundaries.
+        const times=visible.map(event=>event.ts).sort((a,b)=>a-b)
+        let start=0,best=0,at=0
+        for(let end=0;end<times.length;end++){
+          while(times[end]-times[start]>=60)start++
+          const size=end-start+1
+          if(size>best){best=size;at=times[start]}
+        }
+        $('breakdown').append(el('span',' · Peak 60 seconds from '+utc(at)+' ('+best+')'))
         $('breakdown').append(el('span',' · Event window: '+utc(earliest)+
           (latest===earliest?'':' to '+utc(latest)+' · '+(latest-earliest)+' seconds elapsed')))
       }
