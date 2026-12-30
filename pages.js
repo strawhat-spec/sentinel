@@ -79,8 +79,12 @@ async function start(){
   let visible=[],offset=0
   const controls=el('div'),label=el('span')
   controls.className='rail'
-  const previous=button('Previous',()=>{offset-=50;render()})
-  const next=button('Next',()=>{offset+=50;render()})
+  const previous=el('button','Previous')
+  previous.className='minor'
+  previous.onclick=()=>{offset-=50;render()}
+  const next=el('button','Next')
+  next.className='minor'
+  next.onclick=()=>{offset+=50;render()}
   controls.append(previous,label,next)
   $('list').before(controls)
   function render(){
@@ -95,9 +99,10 @@ async function start(){
   }
   const filter=()=>{
     const query=$('find').value.trim().toLowerCase()
+    const actor=$('actor')?.value.trim()
     const decision=$('decision')?.value,kind=$('kind')?.value,day=$('day')?.value
     visible=logs.filter((entry,i)=>index[i].includes(query)&&
-      (!decision||entry.decision===decision)&&(!kind||entry.kind===kind)&&(!day||new Date(entry.ts*1000).toISOString().startsWith(day)))
+      (!actor||entry.actor===actor)&&(!decision||entry.decision===decision)&&(!kind||entry.kind===kind)&&(!day||new Date(entry.ts*1000).toISOString().startsWith(day)))
     offset=0
     render()
     $('export').disabled=!visible.length;
@@ -106,12 +111,13 @@ async function start(){
   };
   if(route==='events'){
     for(const kind of [...new Set(logs.map(e=>e.kind))].sort())option($('kind'),kind,kind)
+    $('actor').oninput=filter
     $('kind').onchange=$('day').onchange=filter
   }else{
     $('decision').onchange=filter
   }
   $('reset').onclick=()=>{
-    for(const field of ['find','kind','day','decision'])if($(field))$(field).value=''
+    for(const field of ['find','kind','day','decision','actor'])if($(field))$(field).value=''
     filter()
   }
   $('find').oninput=filter;filter();

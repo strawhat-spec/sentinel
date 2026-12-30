@@ -49,6 +49,10 @@ with sync_playwright() as pw:
  p.goto(url+'/events')
  p.fill('#find','2023-11-14')
  see('#count','13 of 13')
+ p.fill('#actor','account-')
+ assert p.is_disabled('#export')
+ p.fill('#actor','account-7')
+ see('#count','3 of 13')
  p.select_option('#kind','login_failure')
  p.fill('#day','2023-11-14')
  see('#count','3 of 13')
@@ -66,6 +70,8 @@ with sync_playwright() as pw:
  assert p.locator('#list article').count()==50
  click('button:text("Next")')
  see('#list','case-37')
+ click('button:text("Previous")')
+ assert p.is_disabled('button:text("Previous")')
  p.fill('#find','case-4986')
  see('#count','1 of 5000')
  for width in [360,1280]:
