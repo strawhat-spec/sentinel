@@ -151,6 +151,13 @@ with sync_playwright() as pw:
  click('details button:enabled >> nth=0')
  with p.expect_download() as interval:click('button:text("Save interval JSON")')
  assert sorted(e['ts'] for e in json.loads(interval.value.path().read_text()))==[58,59,60]
+ click('button:text("Inspect interval")')
+ see('#count','3 of 4')
+ with p.expect_download() as narrowed:click('#export')
+ assert sorted(e['ts'] for e in json.loads(narrowed.value.path().read_text()))==[58,59,60]
+ click('button:text("Clear interval")')
+ see('#count','4 of 4')
+ click('details button:enabled >> nth=0')
  click('details [role=group] button >> nth=0')
  assert p.input_value('#actor')
  assert not p.get_by_text('Save interval JSON').count()

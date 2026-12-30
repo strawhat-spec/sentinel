@@ -80,6 +80,12 @@ async function start(){
   const timeline=el('details'),bars=el('div')
   timeline.append(el('summary','Activity timeline · UTC'),bars)
   if(route==='events')$('breakdown').after(timeline)
+  let interval=null
+  const leaveInterval=el('button')
+  leaveInterval.className='minor'
+  leaveInterval.hidden=true
+  if(route==='events')timeline.before(leaveInterval)
+  leaveInterval.onclick=()=>{interval=null;filter();$('find').focus()}
   function plot(times,utc){
     bars.replaceChildren()
     const step=Math.max(1,Math.ceil((times.at(-1)-times[0]+1)/12))
@@ -111,7 +117,14 @@ async function start(){
         }
         const download=el('button','Save interval JSON')
         download.onclick=()=>save('interval-'+start+'.json',JSON.stringify(chosen,null,2),'application/json')
-        list.append(download)
+        const zoom=el('button','Inspect interval')
+        zoom.onclick=()=>{
+          interval={start,end:start+step}
+          leaveInterval.textContent='Clear interval · '+utc(start)+' to '+utc(start+step-1)
+          filter()
+          leaveInterval.focus()
+        }
+        list.append(download,zoom)
         const kinds=new Set(chosen.map(e=>e.kind))
         detail.textContent=utc(start)+' to '+utc(Math.min(start+step-1,times.at(-1)))+
           ' · '+chosen.length+' events · '+actors.size+' actors · '+[...kinds].slice(0,5).join(', ')
@@ -172,6 +185,8 @@ async function start(){
     visible=invalid?[]:logs.filter((entry,i)=>index[i].includes(query)&&
       (!actor||entry.actor===actor)&&(!decision||entry.decision===decision)&&(!kind||entry.kind===kind)&&(route!=='events'||(entry.ts>=start&&entry.ts<end)))
     if(route==='events'){
+      leaveInterval.hidden=!interval
+      if(interval)visible=visible.filter(e=>e.ts>=interval.start&&e.ts<interval.end)
       const sort=$('sort').value
       if(sort)visible.sort((a,b)=>sort==='desc'?b.ts-a.ts:a.ts-b.ts)
       timeline.hidden=!visible.length
@@ -237,6 +252,7 @@ async function start(){
     $('decision').onchange=filter
   }
   $('reset').onclick=()=>{
+    interval=null
     for(const field of ['find','kind','day','until','decision','actor','sort'])if($(field))$(field).value=''
     filter()
   }
