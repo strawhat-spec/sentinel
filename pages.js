@@ -95,13 +95,23 @@ async function start(){
   }
   const filter=()=>{
     const query=$('find').value.trim().toLowerCase()
-    visible=logs.filter((_,i)=>index[i].includes(query))
+    const kind=$('kind')?.value,day=$('day')?.value
+    visible=logs.filter((entry,i)=>index[i].includes(query)&&
+      (!kind||entry.kind===kind)&&(!day||new Date(entry.ts*1000).toISOString().startsWith(day)))
     offset=0
     render()
     $('export').disabled=!visible.length;
     feedback(visible.length?'':logs.length?'No matches. Clear your search to see all entries.':'No entries yet. Import events in the dashboard first.');
     $('count').textContent=visible.length+' of '+logs.length;
   };
+  if(route==='events'){
+    for(const kind of [...new Set(logs.map(e=>e.kind))].sort())option($('kind'),kind,kind)
+    $('kind').onchange=$('day').onchange=filter
+    $('reset').onclick=()=>{
+      for(const field of ['find','kind','day'])$(field).value=''
+      filter()
+    }
+  }
   $('find').oninput=filter;filter();
   $('export').onclick=()=>save(route+'.json',JSON.stringify(visible,null,2),'application/json');
 
