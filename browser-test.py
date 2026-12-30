@@ -83,6 +83,12 @@ with sync_playwright() as pw:
  p.fill('#until','1970-01-01')
  see('#count','4987 of 5000')
  see('#breakdown','note (4987)')
+ p.select_option('#sort','desc')
+ with p.expect_download() as ordered: click('#export')
+ stamps=[r['ts'] for r in json.loads(ordered.value.path().read_text())]
+ assert stamps==list(range(4986,-1,-1))
+ p.select_option('#sort','asc')
+ assert 'case-0 /' in p.locator('#list article').first.inner_text()
  click('#reset')
  see('#count','5000 of 5000')
  assert p.locator('#list article').count()==50

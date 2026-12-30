@@ -119,6 +119,8 @@ async function start(){
     visible=invalid?[]:logs.filter((entry,i)=>index[i].includes(query)&&
       (!actor||entry.actor===actor)&&(!decision||entry.decision===decision)&&(!kind||entry.kind===kind)&&(route!=='events'||(entry.ts>=start&&entry.ts<end)))
     if(route==='events'){
+      const sort=$('sort').value
+      if(sort)visible.sort((a,b)=>sort==='desc'?b.ts-a.ts:a.ts-b.ts)
       const kinds=new Map(),actors=new Set()
       for(const event of visible){
         actors.add(event.actor)
@@ -136,13 +138,13 @@ async function start(){
   };
   if(route==='events'){
     for(const kind of [...new Set(logs.map(e=>e.kind))].sort())option($('kind'),kind,kind)
-    $('actor').oninput=filter
+    $('actor').oninput=$('sort').onchange=filter
     $('kind').onchange=$('day').onchange=$('until').onchange=filter
   }else{
     $('decision').onchange=filter
   }
   $('reset').onclick=()=>{
-    for(const field of ['find','kind','day','until','decision','actor'])if($(field))$(field).value=''
+    for(const field of ['find','kind','day','until','decision','actor','sort'])if($(field))$(field).value=''
     filter()
   }
   $('find').oninput=filter;filter();
