@@ -88,6 +88,11 @@ with sync_playwright() as pw:
  with p.expect_download() as ordered: click('#export')
  stamps=[r['ts'] for r in json.loads(ordered.value.path().read_text())]
  assert stamps==list(range(4986,-1,-1))
+ click('button:text("Last page")')
+ assert p.locator('#list article').count()==37
+ assert p.is_disabled('button:text("Last page")')
+ click('button:text("First page")')
+ assert 'case-4986 /' in p.locator('#list article').first.inner_text()
  p.select_option('#sort','asc')
  assert 'case-0 /' in p.locator('#list article').first.inner_text()
  click('#reset')
