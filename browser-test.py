@@ -108,6 +108,7 @@ with sync_playwright() as pw:
  see('#breakdown','Busiest minute: 1970-01-01 00:00:00 UTC (60)')
  p.select_option('#sort','desc')
  see('#breakdown','Busiest minute: 1970-01-01 00:00:00 UTC (60)')
+ see('#breakdown','Peak 60 seconds from 1970-01-01 00:00:00 UTC (60)')
  with p.expect_download() as ordered: click('#export')
  stamps=[r['ts'] for r in json.loads(ordered.value.path().read_text())]
  assert stamps==list(range(4986,-1,-1))
@@ -133,6 +134,12 @@ with sync_playwright() as pw:
    p.goto(url+'/'+path)
    p.wait_for_function("document.querySelector('#count').textContent.length>0")
    assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'),(path,width)
+ p.evaluate("""()=>{const db=JSON.parse(localStorage.getItem(storageKey))
+ db.logs=db.logs.slice(0,4).map((e,i)=>({...e,ts:[58,59,60,118][i]}))
+ localStorage.setItem(storageKey,JSON.stringify(db))}""")
+ p.goto(url+'/events')
+ see('#breakdown','Peak 60 seconds from 1970-01-01 00:00:58 UTC (3)')
+ see('#breakdown','Busiest minute: 1970-01-01 00:00:00 UTC (2)')
  assert not errors,errors
  q=b.new_page()
  q.goto(url)
