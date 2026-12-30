@@ -99,6 +99,19 @@ async function start(){
       row.onclick=()=>{
         const chosen=visible.filter(e=>e.ts>=start&&e.ts<start+step)
         const actors=new Set(chosen.map(e=>e.actor))
+        for(const b of bars.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b===row))
+        list.replaceChildren()
+        const top=new Map()
+        for(const e of chosen)top.set(e.actor,(top.get(e.actor)||0)+1)
+        for(const [actor,n] of [...top].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,5)){
+          const focus=el('button',actor+' · '+n)
+          focus.className='minor'
+          focus.onclick=()=>{$('actor').value=actor;filter();$('actor').focus()}
+          list.append(focus)
+        }
+        const download=el('button','Save interval JSON')
+        download.onclick=()=>save('interval-'+start+'.json',JSON.stringify(chosen,null,2),'application/json')
+        list.append(download)
         const kinds=new Set(chosen.map(e=>e.kind))
         detail.textContent=utc(start)+' to '+utc(Math.min(start+step-1,times.at(-1)))+
           ' · '+chosen.length+' events · '+actors.size+' actors · '+[...kinds].slice(0,5).join(', ')
@@ -107,7 +120,10 @@ async function start(){
     })
     const detail=el('p','Choose an interval to inspect its actors and event types.')
     detail.setAttribute('role','status')
-    bars.append(detail)
+    const list=el('div')
+    list.setAttribute('aria-label','Filter archive by top actor')
+    list.setAttribute('role','group')
+    bars.append(detail,list)
   }
   const controls=el('div'),label=el('span')
   controls.className='rail'
