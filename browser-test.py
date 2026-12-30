@@ -105,7 +105,9 @@ with sync_playwright() as pw:
  see('#breakdown','note (4987)')
  see('#breakdown','1970-01-01 00:00:00 UTC to 1970-01-01 01:23:06 UTC')
  see('#breakdown','4986 seconds elapsed')
+ see('#breakdown','Busiest minute: 1970-01-01 00:00:00 UTC (60)')
  p.select_option('#sort','desc')
+ see('#breakdown','Busiest minute: 1970-01-01 00:00:00 UTC (60)')
  with p.expect_download() as ordered: click('#export')
  stamps=[r['ts'] for r in json.loads(ordered.value.path().read_text())]
  assert stamps==list(range(4986,-1,-1))

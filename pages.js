@@ -126,9 +126,17 @@ async function start(){
     if(route==='events'){
       const sort=$('sort').value
       if(sort)visible.sort((a,b)=>sort==='desc'?b.ts-a.ts:a.ts-b.ts)
+      const minutes=new Map()
+      let peakMinute=Infinity,peakCount=0
       let earliest=Infinity,latest=-Infinity
       const kinds=new Map(),actors=new Map()
       for(const event of visible){
+        const minute=Math.floor(event.ts/60)*60
+        const n=(minutes.get(minute)||0)+1
+        minutes.set(minute,n)
+        if(n>peakCount||(n===peakCount&&minute<peakMinute)){
+          peakMinute=minute;peakCount=n
+        }
         earliest=Math.min(earliest,event.ts)
         latest=Math.max(latest,event.ts)
         actors.set(event.actor,(actors.get(event.actor)||0)+1)
@@ -143,6 +151,7 @@ async function start(){
         'Unique actors: '+actors.size+' · Most active: '+busiest+' ('+peak+') · Top event types: '+top.map(([type,n])=>type+' ('+n+')').join(', '):''
       if(visible.length){
         const utc=t=>new Date(t*1000).toISOString().replace('T',' ').replace('.000Z',' UTC')
+        $('breakdown').append(el('span',' · Busiest minute: '+utc(peakMinute)+' ('+peakCount+')'))
         $('breakdown').append(el('span',' · Event window: '+utc(earliest)+
           (latest===earliest?'':' to '+utc(latest)+' · '+(latest-earliest)+' seconds elapsed')))
       }
