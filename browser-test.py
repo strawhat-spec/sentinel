@@ -147,6 +147,13 @@ with sync_playwright() as pw:
  see('#breakdown','Busiest minute: 1970-01-01 00:00:00 UTC (2)')
  with p.expect_download() as burst:click('button:text("Download peak events")')
  assert sorted(e['ts'] for e in json.loads(burst.value.path().read_text()))==[58,59,60]
+ click('summary:text("Activity timeline")')
+ click('details button:enabled >> nth=0')
+ with p.expect_download() as interval:click('button:text("Save interval JSON")')
+ assert sorted(e['ts'] for e in json.loads(interval.value.path().read_text()))==[58,59,60]
+ click('details [role=group] button >> nth=0')
+ assert p.input_value('#actor')
+ assert not p.get_by_text('Save interval JSON').count()
  p.fill('#find','absent-actor-9999')
  assert not p.get_by_text('Download peak events').count()
  assert not errors,errors
