@@ -85,12 +85,17 @@ async function start(){
   const next=el('button','Next')
   next.className='minor'
   next.onclick=()=>{offset+=50;render()}
-  controls.append(previous,label,next)
+  const first=el('button','First page'),last=el('button','Last page')
+  first.className=last.className='minor'
+  first.onclick=()=>{offset=0;render()}
+  last.onclick=()=>{offset=Math.floor((visible.length-1)/50)*50;render()}
+  label.setAttribute('role','status')
+  controls.append(first,previous,label,next,last)
   $('list').before(controls)
   function render(){
     controls.hidden=visible.length<=50
-    previous.disabled=offset===0
-    next.disabled=offset+50>=visible.length
+    first.disabled=previous.disabled=offset===0
+    last.disabled=next.disabled=offset+50>=visible.length
     label.textContent=(offset+1)+'–'+Math.min(offset+50,visible.length)+' of '+visible.length
     renderList(visible.slice(offset,offset+50),x=>{
       if(route==='events'){
