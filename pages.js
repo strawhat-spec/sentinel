@@ -107,6 +107,16 @@ async function start(){
     const end=until?Date.parse(until)/1000+86400:Infinity
     visible=invalid?[]:logs.filter((entry,i)=>index[i].includes(query)&&
       (!actor||entry.actor===actor)&&(!decision||entry.decision===decision)&&(!kind||entry.kind===kind)&&(route!=='events'||(entry.ts>=start&&entry.ts<end)))
+    if(route==='events'){
+      const kinds=new Map(),actors=new Set()
+      for(const event of visible){
+        actors.add(event.actor)
+        kinds.set(event.kind,(kinds.get(event.kind)||0)+1)
+      }
+      const top=[...kinds].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,3)
+      $('breakdown').textContent=visible.length?
+        'Unique actors: '+actors.size+' · Top event types: '+top.map(([type,n])=>type+' ('+n+')').join(', '):''
+    }
     offset=0
     render()
     $('export').disabled=!visible.length;

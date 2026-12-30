@@ -49,7 +49,10 @@ with sync_playwright() as pw:
  p.goto(url+'/events')
  p.fill('#find','2023-11-14')
  see('#count','13 of 13')
+ see('#breakdown','Unique actors: 2')
+ see('#breakdown','api_request (10)')
  p.fill('#actor','account-')
+ assert not p.inner_text('#breakdown')
  assert p.is_disabled('#export')
  p.fill('#actor','account-7')
  see('#count','3 of 13')
@@ -73,6 +76,7 @@ with sync_playwright() as pw:
  see('#count','5000 of 5000')
  p.fill('#until','1970-01-01')
  see('#count','4987 of 5000')
+ see('#breakdown','note (4987)')
  click('#reset')
  see('#count','5000 of 5000')
  assert p.locator('#list article').count()==50
