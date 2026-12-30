@@ -39,6 +39,14 @@ with sync_playwright() as pw:
  p.goto(url+'/events')
  p.fill('#find','2023-11-14')
  see('#count','13 of 13')
+ p.select_option('#kind','login_failure')
+ p.fill('#day','2023-11-14')
+ see('#count','3 of 13')
+ with p.expect_download() as download: click('#export')
+ import json
+ assert len(json.loads(download.value.path().read_text()))==3
+ click('#reset')
+ see('#count','13 of 13')
  p.fill('#find','missing')
  assert p.is_disabled('#export')
  p.goto(url)
