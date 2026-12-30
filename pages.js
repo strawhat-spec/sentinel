@@ -126,8 +126,11 @@ async function start(){
     if(route==='events'){
       const sort=$('sort').value
       if(sort)visible.sort((a,b)=>sort==='desc'?b.ts-a.ts:a.ts-b.ts)
+      let earliest=Infinity,latest=-Infinity
       const kinds=new Map(),actors=new Map()
       for(const event of visible){
+        earliest=Math.min(earliest,event.ts)
+        latest=Math.max(latest,event.ts)
         actors.set(event.actor,(actors.get(event.actor)||0)+1)
         kinds.set(event.kind,(kinds.get(event.kind)||0)+1)
       }
@@ -138,6 +141,11 @@ async function start(){
       }
       $('breakdown').textContent=visible.length?
         'Unique actors: '+actors.size+' · Most active: '+busiest+' ('+peak+') · Top event types: '+top.map(([type,n])=>type+' ('+n+')').join(', '):''
+      if(visible.length){
+        const utc=t=>new Date(t*1000).toISOString().replace('T',' ').replace('.000Z',' UTC')
+        $('breakdown').append(el('span',' · Event window: '+utc(earliest)+
+          (latest===earliest?'':' to '+utc(latest)+' · '+(latest-earliest)+' seconds elapsed')))
+      }
     }
     offset=0
     render()
