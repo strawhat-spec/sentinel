@@ -43,14 +43,16 @@ function processRequest(db,route,data){
  requireInput(Array.isArray(input)&&input.length>0&&input.length<=5000,'Enter 1–5000 authorized events.')
  const ids=new Map(logs.map(e=>[e.id,e]))
  let inserted=0
- for(const row of input){
-   requireInput(row&&[row.id,row.kind,row.actor].every(x=>typeof x==='string'&&x.trim()&&x.length<=120),'Each event needs a short ID, kind and actor.')
+ for(const [index,row] of input.entries()){
+   const prefix='Row '+(index+1)+': '
+
+   requireInput(row&&[row.id,row.kind,row.actor].every(x=>typeof x==='string'&&x.trim()&&x.length<=120),prefix+'Each event needs a short ID, kind and actor.')
    const ts=typeof row.time==='number'?row.time:/(Z|[+-]\d\d:\d\d)$/i.test(row.time)?Date.parse(row.time)/1000:NaN
-   requireInput(Number.isFinite(ts)&&ts>=0&&ts<253402300800,'Use Unix seconds or a date with timezone.')
+   requireInput(Number.isFinite(ts)&&ts>=0&&ts<253402300800,prefix+'Use Unix seconds or a date with timezone.')
    const e={id:row.id,actor:row.actor,kind:row.kind,ts}
    if(ids.has(row.id)){
      const prior=ids.get(row.id)
-     requireInput(prior.actor===e.actor&&prior.kind===e.kind&&prior.ts===e.ts,'Conflicting event ID '+row.id)
+     requireInput(prior.actor===e.actor&&prior.kind===e.kind&&prior.ts===e.ts,'Conflicting event ID '+row.id+' at row '+(index+1))
      continue
    }
    ids.set(row.id,e);logs.push(e);inserted++

@@ -32,6 +32,15 @@ with sync_playwright() as pw:
  see('#count','13 events')
  click('#import')
  see('#status','13 duplicates')
+ original=p.input_value('#log')
+ import json
+ bad=json.loads(original)
+ bad[1]['time']='invalid'
+ p.fill('#log',json.dumps(bad))
+ click('#import')
+ see('#status','Row 2: Use Unix seconds')
+ assert p.evaluate("JSON.parse(localStorage.getItem(storageKey)).logs.length")==13
+ p.fill('#log',original)
  p.fill('#alerts input >> nth=0','Verified sample')
  click('#alerts button:text("Acknowledged") >> nth=0')
  p.goto(url+'/audit')
