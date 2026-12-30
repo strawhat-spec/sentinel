@@ -7,6 +7,7 @@ async function api(route='state',data){
     const raw=localStorage.getItem(storageKey)
     const db=raw?JSON.parse(raw):{logs:[],alerts:[],reviews:[]}
     const result=await processRequest(db,route,data)
+    if(route==='events'&&result?.inserted===0)return result
     if(['state'].includes(route) || (route==="events"&&!data))return result
     const updated=JSON.stringify(db)
     if(updated!==raw){
@@ -48,12 +49,15 @@ function processRequest(db,route,data){
    requireInput(Number.isFinite(ts)&&ts>=0&&ts<253402300800,'Use Unix seconds or a date with timezone.')
    const e={id:row.id,actor:row.actor,kind:row.kind,ts}
    if(ids.has(row.id)){
-     requireInput(JSON.stringify(ids.get(row.id))===JSON.stringify(e),'Conflicting event ID '+row.id)
+     const prior=ids.get(row.id)
+     requireInput(prior.actor===e.actor&&prior.kind===e.kind&&prior.ts===e.ts,'Conflicting event ID '+row.id)
      continue
    }
    ids.set(row.id,e);logs.push(e);inserted++
  }
  requireInput(logs.length<=5000,'Local limit is 5000 events.')
+ // Validate the whole batch before skipping the sort and alert scan.
+ if(!inserted)return {inserted:0,duplicates:input.length}
  const windows=new Map(),known=new Set(alerts.map(a=>a.evidence))
  for(const e of [...logs].sort((a,b)=>a.ts-b.ts)){
    const limit=e.kind==='login_failure'?3:e.kind==='api_request'?10:0
