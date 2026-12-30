@@ -77,6 +77,38 @@ async function start(){
     return (fields.join(' ')+' '+JSON.stringify(x)).toLowerCase()
   })
   let visible=[],offset=0
+  const timeline=el('details'),bars=el('div')
+  timeline.append(el('summary','Activity timeline · UTC'),bars)
+  if(route==='events')$('breakdown').after(timeline)
+  function plot(times,utc){
+    bars.replaceChildren()
+    const step=Math.max(1,Math.ceil((times.at(-1)-times[0]+1)/12))
+    const bins=new Array(12).fill(0)
+    for(const ts of times)bins[Math.floor((ts-times[0])/step)]++
+    const max=Math.max(...bins)
+    bins.forEach((count,i)=>{
+      const start=times[0]+step*i
+      if(start>times.at(-1))return
+      const row=el('button',utc(start)+' · '+count+' events')
+      row.className='minor'
+      row.disabled=!count
+      const bar=el('progress')
+      bar.value=count;bar.max=max
+      bar.setAttribute('aria-label','Relative event volume')
+      row.append(el('br'),bar)
+      row.onclick=()=>{
+        const chosen=visible.filter(e=>e.ts>=start&&e.ts<start+step)
+        const actors=new Set(chosen.map(e=>e.actor))
+        const kinds=new Set(chosen.map(e=>e.kind))
+        detail.textContent=utc(start)+' to '+utc(Math.min(start+step-1,times.at(-1)))+
+          ' · '+chosen.length+' events · '+actors.size+' actors · '+[...kinds].slice(0,5).join(', ')
+      }
+      bars.append(row)
+    })
+    const detail=el('p','Choose an interval to inspect its actors and event types.')
+    detail.setAttribute('role','status')
+    bars.append(detail)
+  }
   const controls=el('div'),label=el('span')
   controls.className='rail'
   const previous=el('button','Previous')
@@ -126,6 +158,8 @@ async function start(){
     if(route==='events'){
       const sort=$('sort').value
       if(sort)visible.sort((a,b)=>sort==='desc'?b.ts-a.ts:a.ts-b.ts)
+      timeline.hidden=!visible.length
+      bars.replaceChildren()
       const minutes=new Map()
       let peakMinute=Infinity,peakCount=0
       let earliest=Infinity,latest=-Infinity
@@ -154,6 +188,7 @@ async function start(){
         $('breakdown').append(el('span',' · Busiest minute: '+utc(peakMinute)+' ('+peakCount+')'))
         // Count [start, start + 60) independently of calendar boundaries.
         const times=visible.map(event=>event.ts).sort((a,b)=>a-b)
+        plot(times,utc)
         let start=0,best=0,at=0
         for(let end=0;end<times.length;end++){
           while(times[end]-times[start]>=60)start++
