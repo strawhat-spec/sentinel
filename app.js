@@ -60,7 +60,17 @@ const example = Array.from({length:13}, (_,i)=>({
   id:'sample-'+i,actor:i<3?'account-7':'client-8',time:1700000000+i,
   kind:i<3?'login_failure':'api_request'
 }));
-$('log').value = JSON.stringify(example,null,2);
+const sampleLog=JSON.stringify(example,null,2)
+$('log').value=sampleLog;
+const recovering=typeof draftRead==='function'
+if(recovering){
+  const draft=draftRead('intake')
+  if(typeof draft==='string'){$('log').value=draft;draftNotice('Unsubmitted event draft restored.')}
+  $('log').addEventListener('input',()=>draftWrite('intake',$('log').value))
+  $('discardDraft').onclick=()=>{
+    draftRemove('intake');$('log').value=sampleLog;draftNotice('Event draft discarded.')
+  }
+}
 async function refresh() {
   const s = await api();
   $('count').textContent = s.events + ' events';
@@ -86,10 +96,18 @@ async function refresh() {
     const note = el('input');
     note.placeholder = 'Review note';
     note.setAttribute('aria-label','Review note for alert '+a.id);
+    if(recovering){
+      note.maxLength=500
+      const key='note-'+a.id,prior=draftRead(key)
+      if(typeof prior==='string'&&prior.length<=500)note.value=prior
+      note.addEventListener('input',()=>note.value?draftWrite(key,note.value):draftRemove(key))
+    }
     row.append(note);
     for (const decision of ['Acknowledged','False positive','Open']) {
       row.append(button(decision,async ()=>{
-        await api('reviews',{id:a.id,decision,note:note.value});
+        const submitted=note.value
+        await api('reviews',{id:a.id,decision,note:submitted});
+        if(recovering)draftRemove('note-'+a.id,submitted)
         await refresh();
       }));
     }
@@ -97,7 +115,9 @@ async function refresh() {
   for (const r of s.reviews) card('history','#'+r.alert+' · '+r.decision,r.created+' UTC • '+r.note);
 }
 bind('import',async ()=>{
-  const result = await api('events',{events:JSON.parse($('log').value)});
+  const submitted=$('log').value
+  const result = await api('events',{events:JSON.parse(submitted)});
+  if(recovering){draftRemove('intake',submitted);draftNotice('Submitted event batch; matching draft cleared.')}
   await refresh();
   return result.inserted+' ingested • '+result.duplicates+' duplicates';
 });
