@@ -81,6 +81,16 @@ with sync_playwright() as pw:
  p.evaluate('''async()=>{await api('events',{events:Array.from({length:4987},(_,i)=>({actor:'actor',id:'case-'+i,kind:'note',time:i}))})}''')
  p.goto(url+'/events')
  see('#count','5000 of 5000')
+ result=p.evaluate("""async()=>{
+   const raw=localStorage.getItem(storageKey)
+   const events=JSON.parse(raw).logs.map(({ts,...e})=>({...e,time:ts}))
+   const copy=await api('events',{events})
+   events.at(-1).actor='conflicting actor'
+   try{await api('events',{events})}catch(e){
+     return [copy.duplicates,raw===localStorage.getItem(storageKey),e.message.startsWith('Conflicting event ID')]
+   }
+ }""")
+ assert result==[5000,True,True],result
  p.fill('#until','1970-01-01')
  see('#count','4987 of 5000')
  see('#breakdown','note (4987)')
