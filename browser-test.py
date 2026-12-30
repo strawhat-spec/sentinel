@@ -61,6 +61,7 @@ with sync_playwright() as pw:
  assert not p.inner_text('#breakdown')
  assert p.is_disabled('#export')
  p.fill('#actor','account-7')
+ see('#breakdown','Most active: account-7 (')
  see('#count','3 of 13')
  p.select_option('#kind','login_failure')
  p.fill('#day','2023-11-14')
