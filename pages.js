@@ -101,23 +101,27 @@ async function start(){
     const query=$('find').value.trim().toLowerCase()
     const actor=$('actor')?.value.trim()
     const decision=$('decision')?.value,kind=$('kind')?.value,day=$('day')?.value
-    visible=logs.filter((entry,i)=>index[i].includes(query)&&
-      (!actor||entry.actor===actor)&&(!decision||entry.decision===decision)&&(!kind||entry.kind===kind)&&(!day||new Date(entry.ts*1000).toISOString().startsWith(day)))
+    const until=$('until')?.value
+    const invalid=day&&until&&day>until
+    const start=day?Date.parse(day)/1000:-Infinity
+    const end=until?Date.parse(until)/1000+86400:Infinity
+    visible=invalid?[]:logs.filter((entry,i)=>index[i].includes(query)&&
+      (!actor||entry.actor===actor)&&(!decision||entry.decision===decision)&&(!kind||entry.kind===kind)&&(route!=='events'||(entry.ts>=start&&entry.ts<end)))
     offset=0
     render()
     $('export').disabled=!visible.length;
-    feedback(visible.length?'':logs.length?'No matches. Clear your search to see all entries.':'No entries yet. Import events in the dashboard first.');
+    feedback(invalid?'Choose an end date on or after the start date.':visible.length?'':logs.length?'No matches. Clear your search to see all entries.':'No entries yet. Import events in the dashboard first.');
     $('count').textContent=visible.length+' of '+logs.length;
   };
   if(route==='events'){
     for(const kind of [...new Set(logs.map(e=>e.kind))].sort())option($('kind'),kind,kind)
     $('actor').oninput=filter
-    $('kind').onchange=$('day').onchange=filter
+    $('kind').onchange=$('day').onchange=$('until').onchange=filter
   }else{
     $('decision').onchange=filter
   }
   $('reset').onclick=()=>{
-    for(const field of ['find','kind','day','decision','actor'])if($(field))$(field).value=''
+    for(const field of ['find','kind','day','until','decision','actor'])if($(field))$(field).value=''
     filter()
   }
   $('find').oninput=filter;filter();
