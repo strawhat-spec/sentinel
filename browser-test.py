@@ -155,6 +155,12 @@ with sync_playwright() as pw:
  see('#count','3 of 4')
  with p.expect_download() as narrowed:click('#export')
  assert sorted(e['ts'] for e in json.loads(narrowed.value.path().read_text()))==[58,59,60]
+ assert p.is_disabled('button:text("Earlier activity")')
+ click('button:text("Later activity")')
+ see('#count','1 of 4')
+ assert p.is_disabled('button:text("Later activity")')
+ click('button:text("Earlier activity")')
+ see('#count','3 of 4')
  click('button:text("Clear interval")')
  see('#count','4 of 4')
  click('details button:enabled >> nth=0')

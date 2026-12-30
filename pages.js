@@ -84,7 +84,17 @@ async function start(){
   const leaveInterval=el('button')
   leaveInterval.className='minor'
   leaveInterval.hidden=true
-  if(route==='events')timeline.before(leaveInterval)
+  const earlier=el('button','Earlier activity'),later=el('button','Later activity')
+  const utcLabel=t=>new Date(t*1000).toISOString().replace('T',' ').replace('.000Z',' UTC')
+  function shift(ts){
+    const width=interval.end-interval.start
+    const start=interval.start+Math.floor((ts-interval.start)/width)*width
+    interval={start,end:start+width}
+    leaveInterval.textContent='Clear interval · '+utcLabel(start)+' to '+utcLabel(interval.end-1)
+    filter()
+    leaveInterval.focus()
+  }
+  if(route==='events')timeline.before(earlier,leaveInterval,later)
   leaveInterval.onclick=()=>{interval=null;filter();$('find').focus()}
   function plot(times,utc){
     bars.replaceChildren()
@@ -186,7 +196,20 @@ async function start(){
       (!actor||entry.actor===actor)&&(!decision||entry.decision===decision)&&(!kind||entry.kind===kind)&&(route!=='events'||(entry.ts>=start&&entry.ts<end)))
     if(route==='events'){
       leaveInterval.hidden=!interval
-      if(interval)visible=visible.filter(e=>e.ts>=interval.start&&e.ts<interval.end)
+      earlier.hidden=later.hidden=!interval
+      if(interval){
+        let before=-Infinity,after=Infinity
+        visible=visible.filter(({ts})=>{
+          if(ts<interval.start)before=Math.max(before,ts)
+          else if(ts>=interval.end)after=Math.min(after,ts)
+          else return true
+          return false
+        })
+        earlier.disabled=!Number.isFinite(before)
+        later.disabled=!Number.isFinite(after)
+        earlier.onclick=()=>shift(before)
+        later.onclick=()=>shift(after)
+      }
       const sort=$('sort').value
       if(sort)visible.sort((a,b)=>sort==='desc'?b.ts-a.ts:a.ts-b.ts)
       timeline.hidden=!visible.length
