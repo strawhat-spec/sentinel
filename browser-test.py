@@ -36,6 +36,16 @@ with sync_playwright() as pw:
  click('#alerts button:text("Acknowledged") >> nth=0')
  p.goto(url+'/audit')
  see('#list','Verified sample')
+ p.select_option('#decision','Open')
+ assert p.is_disabled('#export')
+ p.select_option('#decision','Acknowledged')
+ p.fill('#find','verified')
+ with p.expect_download() as audit: click('#export')
+ import json
+ reviews=json.loads(audit.value.path().read_text())
+ assert [r['decision'] for r in reviews]==['Acknowledged']
+ click('#reset')
+ assert not p.input_value('#decision') and not p.input_value('#find')
  p.goto(url+'/events')
  p.fill('#find','2023-11-14')
  see('#count','13 of 13')

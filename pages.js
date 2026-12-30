@@ -95,9 +95,9 @@ async function start(){
   }
   const filter=()=>{
     const query=$('find').value.trim().toLowerCase()
-    const kind=$('kind')?.value,day=$('day')?.value
+    const decision=$('decision')?.value,kind=$('kind')?.value,day=$('day')?.value
     visible=logs.filter((entry,i)=>index[i].includes(query)&&
-      (!kind||entry.kind===kind)&&(!day||new Date(entry.ts*1000).toISOString().startsWith(day)))
+      (!decision||entry.decision===decision)&&(!kind||entry.kind===kind)&&(!day||new Date(entry.ts*1000).toISOString().startsWith(day)))
     offset=0
     render()
     $('export').disabled=!visible.length;
@@ -107,10 +107,12 @@ async function start(){
   if(route==='events'){
     for(const kind of [...new Set(logs.map(e=>e.kind))].sort())option($('kind'),kind,kind)
     $('kind').onchange=$('day').onchange=filter
-    $('reset').onclick=()=>{
-      for(const field of ['find','kind','day'])$(field).value=''
-      filter()
-    }
+  }else{
+    $('decision').onchange=filter
+  }
+  $('reset').onclick=()=>{
+    for(const field of ['find','kind','day','decision'])if($(field))$(field).value=''
+    filter()
   }
   $('find').oninput=filter;filter();
   $('export').onclick=()=>save(route+'.json',JSON.stringify(visible,null,2),'application/json');
