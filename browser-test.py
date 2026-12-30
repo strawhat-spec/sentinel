@@ -55,6 +55,10 @@ with sync_playwright() as pw:
  see('#count','3 of 13')
  p.select_option('#kind','login_failure')
  p.fill('#day','2023-11-14')
+ p.fill('#until','2023-11-13')
+ assert p.is_disabled('#export')
+ see('#status','end date')
+ p.fill('#until','2023-11-14')
  see('#count','3 of 13')
  with p.expect_download() as download: click('#export')
  import json
@@ -66,6 +70,10 @@ with sync_playwright() as pw:
  p.goto(url)
  p.evaluate('''async()=>{await api('events',{events:Array.from({length:4987},(_,i)=>({actor:'actor',id:'case-'+i,kind:'note',time:i}))})}''')
  p.goto(url+'/events')
+ see('#count','5000 of 5000')
+ p.fill('#until','1970-01-01')
+ see('#count','4987 of 5000')
+ click('#reset')
  see('#count','5000 of 5000')
  assert p.locator('#list article').count()==50
  click('button:text("Next")')
