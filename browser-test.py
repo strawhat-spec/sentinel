@@ -103,6 +103,8 @@ with sync_playwright() as pw:
  p.fill('#until','1970-01-01')
  see('#count','4987 of 5000')
  see('#breakdown','note (4987)')
+ see('#breakdown','1970-01-01 00:00:00 UTC to 1970-01-01 01:23:06 UTC')
+ see('#breakdown','4986 seconds elapsed')
  p.select_option('#sort','desc')
  with p.expect_download() as ordered: click('#export')
  stamps=[r['ts'] for r in json.loads(ordered.value.path().read_text())]
