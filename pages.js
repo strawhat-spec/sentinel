@@ -89,6 +89,40 @@ async function start(){
       const e=eventIndex.get(key)
       if(e)entries.push({time:e.ts*1000,label:e.kind+' · '+key,type:'Event'})
     }
+    const related=el('details'),nearby=el('div'),period=el('div')
+    related.id='relatedEvents'
+    related.append(el('summary','Other activity by this actor'),period,nearby)
+    const ids=new Set(evidence)
+    const candidates=[...eventIndex.values()].filter(e=>e.actor===alert.actor&&!ids.has(e.id))
+      .sort((a,b)=>a.ts-b.ts)
+    function showWindow(minutes){
+      const rows=candidates.filter(e=>Math.abs(e.ts-alert.ts)<=minutes*60)
+      nearby.replaceChildren(el('p',rows.length+' additional events within '+minutes+' min before or after alert #'+id+' · UTC'))
+      for(const control of period.children)control.setAttribute('aria-pressed',String(control.value===String(minutes)))
+      const more=el('button','Show next 25')
+      const list=el('ol')
+      let cursor=0
+      function draw(){
+        for(const e of rows.slice(cursor,cursor+25)){
+          const item=el('li')
+          item.append(el('strong',e.kind+' · '+e.id),el('p',new Date(e.ts*1000).toISOString()))
+          list.append(item)
+        }
+        cursor+=25
+        more.hidden=cursor>=rows.length
+      }
+      more.onclick=draw
+      draw()
+      nearby.append(list,more)
+    }
+    for(const minutes of [1,5,60]){
+      const control=el('button','±'+minutes+' min')
+      control.value=String(minutes)
+      control.className='minor'
+      control.onclick=()=>showWindow(minutes)
+      period.append(control)
+    }
+    showWindow(5)
     const found=entries.length
     entries.push({time:alert.ts*1000,label:'Risk '+alert.score+'/100',type:'Alert'})
     for(const r of state.reviews.slice().reverse()){
@@ -109,7 +143,7 @@ async function start(){
     }
     close.onclick=()=>{incident.hidden=true;incident.replaceChildren();origin.focus()}
     incident.replaceChildren(el('h3','Incident #'+id+' · '+alert.actor),
-      el('p','All saved activity for this alert · '+found+' of '+evidence.length+' events · UTC'),kind,list,close)
+      el('p','All saved activity for this alert · '+found+' of '+evidence.length+' events · UTC'),kind,list,related,close)
     kind.onchange()
     incident.hidden=false
     incident.focus()
