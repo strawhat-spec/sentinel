@@ -42,6 +42,16 @@ with sync_playwright() as pw:
  assert p.evaluate("JSON.parse(localStorage.getItem(storageKey)).logs.length")==13
  p.fill('#log',original)
  p.fill('#alerts input >> nth=0','Verified sample')
+ click('#riskDashboard summary')
+ see('#riskDashboard','account-7')
+ assert p.locator('#riskDashboard progress').count()==2
+ click('#riskDashboard button:text("Risk 80")')
+ assert p.input_value('#quickScope')=='80'
+ assert p.locator('#alerts article:visible').count()==1
+ click('#riskDashboard button:text("Clear risk 80")')
+ assert p.locator('#alerts article:visible').count()==2
+ assert p.locator('#alerts input').first.input_value()=='Verified sample'
+ click('#riskDashboard summary')
  click('#brief summary')
  p.check('#prioritize')
  see('#briefText','2 visible alerts')
@@ -241,3 +251,4 @@ with sync_playwright() as pw:
  with p.expect_navigation():click('#eraseLocal')
  b.close()
  print('PASS',name)
+
