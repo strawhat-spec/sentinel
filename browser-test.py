@@ -61,6 +61,7 @@ with sync_playwright() as pw:
  assert p.locator('#alerts input').first.input_value()=='Verified sample'
  assert p.locator('#alerts article:visible').count()==2
  click('#alerts button:text("Acknowledged") >> nth=0')
+ see('#history','Verified sample')
  p.goto(url+'/audit')
  see('#list','Verified sample')
  p.select_option('#decision','Open')
