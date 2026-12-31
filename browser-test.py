@@ -72,6 +72,26 @@ with sync_playwright() as pw:
  assert p.locator('#alerts article:visible').count()==2
  click('#alerts button:text("Acknowledged") >> nth=0')
  see('#history','Verified sample')
+ investigation=b.new_page()
+ investigation.set_default_timeout(5000)
+ investigation.goto(url)
+ investigation.evaluate("""async()=>{
+ const events=[0,1,2,62,63,302,303,3603].map((time,i)=>({time,actor:'alpha',kind:i<3?'login_failure':'note',id:'near-'+i}))
+ events.push({actor:'beta',time:3,kind:'note',id:'other-user'})
+ await api('events',{events})
+ await api('reviews',{id:1,decision:'Acknowledged',note:'timeline test'})
+ }""")
+ investigation.goto(url+'/audit')
+ investigation.click('#list button:text("Incident timeline")')
+ investigation.click('#relatedEvents summary')
+ assert investigation.locator('#relatedEvents li').count()==3
+ investigation.click('#relatedEvents button:text-is("±1 min")')
+ assert investigation.locator('#relatedEvents li').count()==1
+ assert 'near-3' in investigation.inner_text('#relatedEvents')
+ investigation.click('#relatedEvents button:text-is("±60 min")')
+ assert investigation.locator('#relatedEvents li').count()==4
+ assert 'other-user' not in investigation.inner_text('#relatedEvents')
+ investigation.close()
  p.goto(url+'/audit')
  click('#list button:text("Incident timeline")')
  see('#incident','Verified sample')
