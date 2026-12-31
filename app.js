@@ -64,6 +64,48 @@ const sampleLog=JSON.stringify(example,null,2)
 $('log').value=sampleLog;
 // Filter loaded entries in place so the editor and its focus survive a search.
 const alertData=new WeakMap()
+const dashboard=el('details'),riskRows=el('div'),activity=el('div')
+dashboard.id='riskDashboard'
+dashboard.append(el('summary','Risk dashboard'),riskRows,activity)
+$('brief').before(dashboard)
+function renderRisk(visible){
+  const groups=new Map(),actors=new Map()
+  for(const a of visible){
+    const group=groups.get(a.score)||{total:0,open:0}
+    group.total++
+    if(a.status==='Open')group.open++
+    groups.set(a.score,group)
+    actors.set(a.actor,(actors.get(a.actor)||0)+1)
+  }
+  riskRows.replaceChildren()
+  activity.replaceChildren()
+  if(!visible.length){
+    riskRows.append(el('p','No alerts match the current filters.'))
+    return
+  }
+  const selected=$('quickScope')
+  for(const [score,{total,open}] of [...groups].sort((a,b)=>b[0]-a[0])){
+    const active=selected.value===String(score)
+    const pick=el('button',(active?'Clear risk ':'Risk ')+score+' · '+open+' open / '+total+' total')
+    pick.className='minor'
+    pick.disabled=![...selected.options].some(o=>o.value===String(score))
+    pick.onclick=()=>{
+      selected.value=active?'':String(score)
+      applySearch()
+      selected.focus()
+    }
+    const bar=el('progress')
+    bar.value=total
+    bar.max=visible.length
+    bar.style.width='100%'
+    bar.setAttribute('aria-label','Risk '+score+' · '+total+' of '+visible.length+' visible alerts')
+    riskRows.append(pick,bar)
+  }
+  activity.append(el('p','Most frequent actors in this view'))
+  for(const [actor,n] of [...actors].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,5)){
+    activity.append(el('p',actor+' · '+n))
+  }
+}
 function summarizeAlerts(){
   const rows=[...$('alerts').children]
   const ranked=$('prioritize').checked
@@ -74,6 +116,7 @@ function summarizeAlerts(){
   else rows.sort((x,y)=>alertData.get(x).order-alertData.get(y).order)
   if(rows.some((row,i)=>row!==$('alerts').children[i]))$('alerts').append(...rows)
   const visible=rows.filter(row=>row.style.display!=='none').map(row=>alertData.get(row))
+  renderRisk(visible)
   const pending=visible.filter(a=>a.status==='Open')
   const actors=new Set(visible.map(a=>a.actor))
   const evidence=new Set(visible.flatMap(a=>JSON.parse(a.evidence)))
