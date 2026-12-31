@@ -148,12 +148,22 @@ async function start(){
     incident.hidden=false
     incident.focus()
   }
-  const index=logs.map(x=>{
+  const terms=new Map()
+  for(const x of logs){
     const fields=route==='events'
       ? [x.actor,x.kind,x.id,new Date(x.ts*1000).toISOString()]
       : ['#'+x.alert,x.decision,x.created+' UTC',x.note]
-    return (fields.join(' ')+' '+JSON.stringify(x)).toLowerCase()
-  })
+    terms.set(x,(fields.join(' ')+' '+JSON.stringify(x)).toLowerCase())
+  }
+  // Archive contents stay fixed until reload. Reuse stable timestamp order across searches.
+  const orders=new Map([['',logs]])
+  function orderedLogs(sort){
+    if(!orders.has(sort)){
+      const direction=sort==='desc'?-1:1
+      orders.set(sort,[...logs].sort((a,b)=>direction*(a.ts-b.ts)))
+    }
+    return orders.get(sort)
+  }
   let visible=[],offset=0
   const timeline=el('details'),bars=el('div')
   timeline.append(el('summary','Activity timeline · UTC'),bars)
@@ -240,6 +250,12 @@ async function start(){
   last.onclick=()=>{offset=Math.floor((visible.length-1)/50)*50;render()}
   label.setAttribute('role','status')
   controls.append(first,previous,label,next,last)
+  if(route==='events'){
+    const savePage=el('button','Save current page')
+    savePage.onclick=()=>save('events-page-'+(offset/50+1)+'.json',
+      JSON.stringify(visible.slice(offset,offset+50),null,2),'application/json')
+    controls.append(savePage)
+  }
   $('list').before(controls)
   function render(){
     incident.hidden=true
@@ -278,7 +294,8 @@ async function start(){
     const invalid=day&&until&&day>until
     const start=day?Date.parse(day)/1000:-Infinity
     const end=until?Date.parse(until)/1000+86400:Infinity
-    visible=invalid?[]:logs.filter((entry,i)=>index[i].includes(query)&&
+    const sort=$('sort')?.value||''
+    visible=invalid?[]:orderedLogs(sort).filter(entry=>terms.get(entry).includes(query)&&
       (!actor||entry.actor===actor)&&(!decision||entry.decision===decision)&&(!kind||entry.kind===kind)&&(route!=='events'||(entry.ts>=start&&entry.ts<end)))
     if(route==='events'){
       leaveInterval.hidden=!interval
@@ -296,8 +313,7 @@ async function start(){
         earlier.onclick=()=>shift(before)
         later.onclick=()=>shift(after)
       }
-      const sort=$('sort').value
-      if(sort)visible.sort((a,b)=>sort==='desc'?b.ts-a.ts:a.ts-b.ts)
+      timeline.ontoggle=null
       timeline.hidden=!visible.length
       bars.replaceChildren()
       const minutes=new Map()
@@ -327,8 +343,13 @@ async function start(){
         const utc=t=>new Date(t*1000).toISOString().replace('T',' ').replace('.000Z',' UTC')
         $('breakdown').append(el('span',' · Busiest minute: '+utc(peakMinute)+' ('+peakCount+')'))
         // Count [start, start + 60) independently of calendar boundaries.
-        const times=visible.map(event=>event.ts).sort((a,b)=>a-b)
-        plot(times,utc)
+        const times=visible.map(event=>event.ts)
+        if(sort==='desc')times.reverse()
+        else if(!sort)times.sort((a,b)=>a-b)
+        if(timeline.open)plot(times,utc)
+        timeline.ontoggle=()=>{
+          if(timeline.open&&!bars.childElementCount)plot(times,utc)
+        }
         let start=0,best=0,at=0
         for(let end=0;end<times.length;end++){
           while(times[end]-times[start]>=60)start++
