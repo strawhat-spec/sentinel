@@ -70,6 +70,50 @@ async function start(){
   const state=await api();
 
   const logs=route==='events'?await api('events'):state.reviews;
+  // Keep incident context separate from the filtered review export.
+  const incident=el('section')
+  incident.hidden=true
+  incident.id='incident'
+  incident.tabIndex=-1
+  if(route==='audit')$('list').before(incident)
+  const alerts=new Map((state.alerts||[]).map(a=>[a.id,a]))
+  let eventIndex
+  async function investigate(id,origin){
+    const alert=alerts.get(id)
+    if(!alert)return
+    if(!eventIndex)eventIndex=new Map((await api('events')).map(e=>[e.id,e]))
+    if(!origin.isConnected)return
+    const evidence=JSON.parse(alert.evidence)
+    const entries=[]
+    for(const key of evidence){
+      const e=eventIndex.get(key)
+      if(e)entries.push({time:e.ts*1000,label:e.kind+' · '+key,type:'Event'})
+    }
+    const found=entries.length
+    entries.push({time:alert.ts*1000,label:'Risk '+alert.score+'/100',type:'Alert'})
+    for(const r of state.reviews.slice().reverse()){
+      if(r.alert===id)entries.push({time:Date.parse(r.created.replace(' ','T')+'Z'),type:'Review',label:r.decision+' · '+r.note})
+    }
+    entries.sort((a,b)=>a.time-b.time)
+    const kind=el('select'),list=el('ol'),close=el('button','Close incident')
+    kind.setAttribute('aria-label','Timeline entries')
+    for(const value of ['All','Event','Alert','Review'])option(kind,value,value)
+    kind.onchange=()=>{
+      list.replaceChildren()
+      for(const e of entries){
+        if(kind.value!=='All'&&kind.value!==e.type)continue
+        const item=el('li')
+        item.append(el('strong',e.type),el('p',Number.isFinite(e.time)?new Date(e.time).toISOString():'Time unavailable'),el('p',e.label))
+        list.append(item)
+      }
+    }
+    close.onclick=()=>{incident.hidden=true;incident.replaceChildren();origin.focus()}
+    incident.replaceChildren(el('h3','Incident #'+id+' · '+alert.actor),
+      el('p','All saved activity for this alert · '+found+' of '+evidence.length+' events · UTC'),kind,list,close)
+    kind.onchange()
+    incident.hidden=false
+    incident.focus()
+  }
   const index=logs.map(x=>{
     const fields=route==='events'
       ? [x.actor,x.kind,x.id,new Date(x.ts*1000).toISOString()]
@@ -164,6 +208,8 @@ async function start(){
   controls.append(first,previous,label,next,last)
   $('list').before(controls)
   function render(){
+    incident.hidden=true
+    incident.replaceChildren()
     controls.hidden=visible.length<=50
     first.disabled=previous.disabled=offset===0
     last.disabled=next.disabled=offset+50>=visible.length
@@ -181,7 +227,13 @@ async function start(){
         }
         row.append(focus)
       }
-      else card('list','#'+x.alert+' · '+x.decision,x.created+' UTC · '+x.note)
+      else{
+        const row=card('list','#'+x.alert+' · '+x.decision,x.created+' UTC · '+x.note)
+        if(alerts.has(x.alert)){
+          const view=button('Incident timeline',()=>investigate(x.alert,view))
+          row.append(view)
+        }
+      }
     })
   }
   const filter=()=>{
