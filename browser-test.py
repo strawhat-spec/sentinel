@@ -125,8 +125,10 @@ with sync_playwright() as pw:
  p.fill('#find','2023-11-14')
  see('#count','13 of 13')
  see('#breakdown','Unique actors: 2')
+ assert p.locator('details progress').count()==0
  click('summary:text("Activity timeline")')
- assert p.locator('details progress').count()<=12
+ p.locator('details progress').first.wait_for()
+ assert 0<p.locator('details progress').count()<=12
  click('details button:enabled >> nth=0')
  see('details [role=status]','actors')
  click('summary:text("Activity timeline")')
@@ -183,8 +185,15 @@ with sync_playwright() as pw:
  with p.expect_download() as ordered: click('#export')
  stamps=[r['ts'] for r in json.loads(ordered.value.path().read_text())]
  assert stamps==list(range(4986,-1,-1))
+ p.fill('#find','case-498')
+ assert 'case-4986 /' in p.locator('#list article').first.inner_text()
+ assert p.is_hidden('button:text("Save current page")')
+ p.fill('#find','')
+ see('#count','4987 of 5000')
  click('button:text("Last page")')
  assert p.locator('#list article').count()==37
+ with p.expect_download() as page: click('button:text("Save current page")')
+ assert [e['ts'] for e in json.loads(page.value.path().read_text())]==list(range(36,-1,-1))
  assert p.is_disabled('button:text("Last page")')
  click('button:text("First page")')
  assert 'case-4986 /' in p.locator('#list article').first.inner_text()
