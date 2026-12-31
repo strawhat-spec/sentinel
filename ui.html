@@ -50,6 +50,12 @@
 <option>Acknowledged</option>
 <option>False positive</option>
 </select></div>
+<input type="search" id="quickSearch" autocomplete="off" aria-label="Search alerts" placeholder="Actor, event type or #ID">
+<div class="row">
+<select id="quickScope" aria-label="Risk score"><option value="">All risk scores</option><option value="80">Risk 80</option><option value="60">Risk 60</option></select>
+<button type="button" class="minor" id="quickReset">Reset</button>
+<small role="status" id="quickCount"></small>
+</div>
 <div id="alerts" class="empty" data-help="No matching alerts. Import a sample or change the filter."></div>
 </section>
 <div class="stack">

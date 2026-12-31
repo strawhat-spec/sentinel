@@ -62,6 +62,31 @@ const example = Array.from({length:13}, (_,i)=>({
 }));
 const sampleLog=JSON.stringify(example,null,2)
 $('log').value=sampleLog;
+// Filter loaded entries in place so the editor and its focus survive a search.
+const quickIndex=new Map()
+function indexEntry(node,id,terms,scope){
+  quickIndex.set(node,{id:'#'+id,text:terms.join(' ').toLowerCase(),scope:String(scope)})
+}
+function applySearch(){
+  const term=$('quickSearch').value.trim().toLowerCase()
+  const scope=$('quickScope').value
+  let matches=0
+  for(const [node,item] of quickIndex){
+    const found=/^#\d+$/.test(term)?item.id===term:item.text.includes(term)
+    const show=found&&(!scope||item.scope===scope)
+    node.style.display=show?'':'none'
+    if(show)matches++
+  }
+  $('quickCount').textContent=(matches||!quickIndex.size)?matches+' of '+quickIndex.size+' alerts':'No matching alerts'
+}
+$('quickSearch').oninput=applySearch
+$('quickScope').onchange=applySearch
+$('quickReset').onclick=()=>{
+  $('quickSearch').value=''
+  $('quickScope').value=''
+  applySearch()
+  $('quickSearch').focus()
+}
 const recovering=typeof draftRead==='function'
 if(recovering){
   const draft=draftRead('intake')
@@ -74,6 +99,7 @@ if(recovering){
 async function refresh() {
   const s = await api();
   $('count').textContent = s.events + ' events';
+  quickIndex.clear()
   $('alerts').replaceChildren();
   $('history').replaceChildren();
   const open=s.alerts.filter(a=>a.status==='Open').length;
@@ -92,6 +118,7 @@ async function refresh() {
     const row = card('alerts', '#'+a.id+' · '+a.actor+' · '+a.status,
       a.kind+' • '+JSON.parse(a.evidence).length+' in 60 s • risk '+a.score+'/100\n'+
       new Date(a.ts*1000).toISOString()+'\nEvidence '+JSON.parse(a.evidence).join(', '));
+    indexEntry(row,a.id,[a.actor,a.kind,a.status],a.score)
     row.dataset.state=a.status;
     const note = el('input');
     note.placeholder = 'Review note';
@@ -112,6 +139,7 @@ async function refresh() {
       }));
     }
   }
+  applySearch()
   for (const r of s.reviews) card('history','#'+r.alert+' · '+r.decision,r.created+' UTC • '+r.note);
 }
 bind('import',async ()=>{

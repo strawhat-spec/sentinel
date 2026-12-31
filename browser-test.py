@@ -42,6 +42,15 @@ with sync_playwright() as pw:
  assert p.evaluate("JSON.parse(localStorage.getItem(storageKey)).logs.length")==13
  p.fill('#log',original)
  p.fill('#alerts input >> nth=0','Verified sample')
+ p.fill('#quickSearch','#1')
+ assert p.locator('#alerts article:visible').count()==1
+ p.select_option('#quickScope','80')
+ assert all('risk 80/100' in t for t in p.locator('#alerts article:visible').all_inner_texts())
+ p.fill('#quickSearch','not-an-actor-999')
+ see('#quickCount','No matching alerts')
+ click('#quickReset')
+ assert p.locator('#alerts input').first.input_value()=='Verified sample'
+ assert p.locator('#alerts article:visible').count()==2
  click('#alerts button:text("Acknowledged") >> nth=0')
  p.goto(url+'/audit')
  see('#list','Verified sample')
