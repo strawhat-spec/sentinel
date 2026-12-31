@@ -63,6 +63,32 @@ const example = Array.from({length:13}, (_,i)=>({
 const sampleLog=JSON.stringify(example,null,2)
 $('log').value=sampleLog;
 // Filter loaded entries in place so the editor and its focus survive a search.
+const alertData=new WeakMap()
+function summarizeAlerts(){
+  const rows=[...$('alerts').children]
+  const ranked=$('prioritize').checked
+  if(ranked)rows.sort((x,y)=>{
+    const a=alertData.get(x),b=alertData.get(y)
+    return Number(b.status==='Open')-Number(a.status==='Open')||b.score-a.score||b.ts-a.ts||b.id-a.id
+  })
+  else rows.sort((x,y)=>alertData.get(x).order-alertData.get(y).order)
+  if(rows.some((row,i)=>row!==$('alerts').children[i]))$('alerts').append(...rows)
+  const visible=rows.filter(row=>row.style.display!=='none').map(row=>alertData.get(row))
+  const pending=visible.filter(a=>a.status==='Open')
+  const actors=new Set(visible.map(a=>a.actor))
+  const evidence=new Set(visible.flatMap(a=>JSON.parse(a.evidence)))
+  const lead=pending.slice().sort((a,b)=>b.score-a.score||b.ts-a.ts||b.id-a.id)[0]
+  const summary=[visible.length+' visible alerts · '+pending.length+' open',
+    actors.size+' distinct actors · '+evidence.size+' distinct evidence IDs',
+    lead?'Review first: #'+lead.id+' · '+lead.actor+' · risk '+lead.score+'/100':'No open alerts in this view.']
+  $('briefText').innerText=summary.join('\n')
+  $('saveBrief').disabled=!visible.length
+  $('saveBrief').onclick=()=>save('investigation.txt',[
+    'SENTINEL · Filtered alert summary',new Date().toISOString(),...summary,'',
+    ...visible.map(a=>'#'+a.id+' | '+a.status+' | '+a.actor+' | '+a.kind+' | risk '+a.score+' | '+new Date(a.ts*1000).toISOString()+' | Evidence '+JSON.parse(a.evidence).join(', '))
+  ].join('\n'),'text/plain')
+}
+$('prioritize').onchange=summarizeAlerts
 const quickIndex=new Map()
 function indexEntry(node,id,terms,scope){
   quickIndex.set(node,{id:'#'+id,text:terms.join(' ').toLowerCase(),scope:String(scope)})
@@ -77,6 +103,7 @@ function applySearch(){
     node.style.display=show?'':'none'
     if(show)matches++
   }
+  summarizeAlerts()
   $('quickCount').textContent=(matches||!quickIndex.size)?matches+' of '+quickIndex.size+' alerts':'No matching alerts'
 }
 $('quickSearch').oninput=applySearch
@@ -118,6 +145,7 @@ async function refresh() {
     const row = card('alerts', '#'+a.id+' · '+a.actor+' · '+a.status,
       a.kind+' • '+JSON.parse(a.evidence).length+' in 60 s • risk '+a.score+'/100\n'+
       new Date(a.ts*1000).toISOString()+'\nEvidence '+JSON.parse(a.evidence).join(', '));
+    alertData.set(row,{...a,order:quickIndex.size})
     indexEntry(row,a.id,[a.actor,a.kind,a.status],a.score)
     row.dataset.state=a.status;
     const note = el('input');
