@@ -61,6 +61,15 @@ with sync_playwright() as pw:
  with p.expect_download() as brief: click('#saveBrief')
  summary=brief.value.path().read_text()
  assert '#1 |' in summary and '#2 |' not in summary and 'Verified sample' not in summary
+ with p.expect_download() as report: click('#printReport')
+ html=report.value.path().read_text()
+ assert 'Verified sample' not in html and '<td>1</td>' in html and '<td>2</td>' not in html
+ assert '<thead>' in html and 'Time (UTC)' in html
+ printed=b.new_page()
+ printed.set_content(html)
+ assert printed.locator('tbody tr').count()==1 and printed.locator('script').count()==0
+ assert printed.pdf(prefer_css_page_size=True).startswith(b'%PDF')
+ printed.close()
  p.uncheck('#prioritize')
  assert p.locator('#alerts article:visible').count()==1
  p.select_option('#quickScope','80')
