@@ -1,5 +1,33 @@
 'use strict'
 const storageKey='sentinel.workspace.v1'
+// Browser-only recovery; drafts are separate from submitted workspace data.
+const draftPrefix=storageKey+'.draft.'
+function draftNotice(message){
+  const target=document.getElementById('draftStatus')||document.getElementById('status')
+  if(target)target.textContent=message
+}
+function draftRead(key){
+  try{return JSON.parse(localStorage.getItem(draftPrefix+key))}
+  catch{draftNotice('Draft storage unavailable.');return null}
+}
+function draftWrite(key,value){
+  try{
+    const raw=JSON.stringify(value)
+    if(raw.length>1200000)throw Error('Draft too large')
+    localStorage.setItem(draftPrefix+key,raw)
+    draftNotice('Unsubmitted draft saved on this device.')
+    return true
+  }catch{draftNotice('Latest draft not saved. Copy your input before leaving.');return false}
+}
+function draftRemove(key,expected){
+  try{
+    if(expected!==undefined&&JSON.stringify(draftRead(key))!==JSON.stringify(expected))return
+    localStorage.removeItem(draftPrefix+key)
+  }catch{draftNotice('Could not clear draft storage.')}
+}
+function draftClear(){
+  for(const key of Object.keys(localStorage))if(key.startsWith(draftPrefix))localStorage.removeItem(key)
+}
 function requireInput(ok,message){if(!ok)throw Error(message)}
 function localTime(){return new Date().toISOString().slice(0,19).replace('T',' ')}
 async function api(route='state',data){
@@ -21,7 +49,7 @@ async function api(route='state',data){
 }
 document.getElementById('eraseLocal').onclick=async()=>{
   if(confirm('Permanently clear this app’s saved data in this browser?')){
-    await navigator.locks.request(storageKey,()=>localStorage.removeItem(storageKey))
+    await navigator.locks.request(storageKey,()=>{localStorage.removeItem(storageKey);draftClear()})
     location.assign('/')
   }
 }
