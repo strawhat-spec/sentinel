@@ -64,6 +64,84 @@ const sampleLog=JSON.stringify(example,null,2)
 $('log').value=sampleLog;
 // Filter loaded entries in place so the editor and its focus survive a search.
 const alertData=new WeakMap()
+const dashboard=el('details'),riskRows=el('div'),activity=el('div')
+dashboard.id='riskDashboard'
+dashboard.append(el('summary','Risk dashboard'),riskRows,activity)
+$('brief').before(dashboard)
+function renderRisk(visible){
+  const groups=new Map(),actors=new Map()
+  for(const a of visible){
+    const group=groups.get(a.score)||{total:0,open:0}
+    group.total++
+    if(a.status==='Open')group.open++
+    groups.set(a.score,group)
+    actors.set(a.actor,(actors.get(a.actor)||0)+1)
+  }
+  riskRows.replaceChildren()
+  activity.replaceChildren()
+  if(!visible.length){
+    riskRows.append(el('p','No alerts match the current filters.'))
+    return
+  }
+  const selected=$('quickScope')
+  for(const [score,{total,open}] of [...groups].sort((a,b)=>b[0]-a[0])){
+    const active=selected.value===String(score)
+    const pick=el('button',(active?'Clear risk ':'Risk ')+score+' · '+open+' open / '+total+' total')
+    pick.className='minor'
+    pick.disabled=![...selected.options].some(o=>o.value===String(score))
+    pick.onclick=()=>{
+      selected.value=active?'':String(score)
+      applySearch()
+      selected.focus()
+    }
+    const bar=el('progress')
+    bar.value=total
+    bar.max=visible.length
+    bar.style.width='100%'
+    bar.setAttribute('aria-label','Risk '+score+' · '+total+' of '+visible.length+' visible alerts')
+    riskRows.append(pick,bar)
+  }
+  activity.append(el('p','Most frequent actors in this view'))
+  for(const [actor,n] of [...actors].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,5)){
+    activity.append(el('p',actor+' · '+n))
+  }
+}
+const printable=el('button','Download printable report')
+printable.id='printReport'
+printable.className='minor'
+$('saveBrief').after(printable)
+function printReport(alerts,summary){
+  // Build all user-controlled fields as text nodes in an inert document.
+  const doc=document.implementation.createHTMLDocument('SENTINEL investigation report')
+  const meta=el('meta')
+  meta.charset='utf-8'
+  doc.head.prepend(meta)
+  doc.head.append(el('style',`
+    @page{size:A4 landscape;margin:14mm}
+    body{font:14px/1.5 system-ui;color:#142839;margin:4%;overflow-wrap:anywhere}
+    header{border-top:5px solid #08796d;padding-top:14px}
+    h1{font-size:28px;margin:0}strong{color:#08796d;letter-spacing:.1em}
+    table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}
+    td,th{text-align:left;vertical-align:top;padding:8px;border-bottom:1px solid #b7c6ce}
+    th{background:#e9f2f2}tr{break-inside:avoid}
+    th:first-child,th:nth-child(5){width:6%}th:last-child{width:24%}
+    footer{margin-top:20px;color:#496171}@media print{body{margin:0}}
+  `))
+  const header=el('header'),table=el('table'),head=table.createTHead().insertRow()
+  header.append(el('strong','SENTINEL'),el('h1','Alert investigation report'),
+    el('p','Generated '+new Date().toISOString()+' · Visible alerts only'))
+  for(const line of summary)header.append(el('p',line))
+  for(const title of ['ID','Status','Actor','Event type','Risk','Time (UTC)','Evidence IDs'])head.append(el('th',title))
+  const body=table.createTBody()
+  for(const a of alerts){
+    const row=body.insertRow()
+    for(const field of [a.id,a.status,a.actor,a.kind,a.score,new Date(a.ts*1000).toISOString(),JSON.parse(a.evidence).join(', ')]){
+      row.insertCell().textContent=field
+    }
+  }
+  doc.body.append(header,table,el('footer','Review notes are excluded. Keep actor and evidence identifiers private.'))
+  save('sentinel-report.html','<!doctype html>'+doc.documentElement.outerHTML,'text/html;charset=utf-8')
+}
 function summarizeAlerts(){
   const rows=[...$('alerts').children]
   const ranked=$('prioritize').checked
@@ -74,6 +152,7 @@ function summarizeAlerts(){
   else rows.sort((x,y)=>alertData.get(x).order-alertData.get(y).order)
   if(rows.some((row,i)=>row!==$('alerts').children[i]))$('alerts').append(...rows)
   const visible=rows.filter(row=>row.style.display!=='none').map(row=>alertData.get(row))
+  renderRisk(visible)
   const pending=visible.filter(a=>a.status==='Open')
   const actors=new Set(visible.map(a=>a.actor))
   const evidence=new Set(visible.flatMap(a=>JSON.parse(a.evidence)))
@@ -82,6 +161,8 @@ function summarizeAlerts(){
     actors.size+' distinct actors · '+evidence.size+' distinct evidence IDs',
     lead?'Review first: #'+lead.id+' · '+lead.actor+' · risk '+lead.score+'/100':'No open alerts in this view.']
   $('briefText').innerText=summary.join('\n')
+  printable.disabled=!visible.length
+  printable.onclick=()=>printReport(visible,summary)
   $('saveBrief').disabled=!visible.length
   $('saveBrief').onclick=()=>save('investigation.txt',[
     'SENTINEL · Filtered alert summary',new Date().toISOString(),...summary,'',

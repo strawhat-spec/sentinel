@@ -42,6 +42,16 @@ with sync_playwright() as pw:
  assert p.evaluate("JSON.parse(localStorage.getItem(storageKey)).logs.length")==13
  p.fill('#log',original)
  p.fill('#alerts input >> nth=0','Verified sample')
+ click('#riskDashboard summary')
+ see('#riskDashboard','account-7')
+ assert p.locator('#riskDashboard progress').count()==2
+ click('#riskDashboard button:text("Risk 80")')
+ assert p.input_value('#quickScope')=='80'
+ assert p.locator('#alerts article:visible').count()==1
+ click('#riskDashboard button:text("Clear risk 80")')
+ assert p.locator('#alerts article:visible').count()==2
+ assert p.locator('#alerts input').first.input_value()=='Verified sample'
+ click('#riskDashboard summary')
  click('#brief summary')
  p.check('#prioritize')
  see('#briefText','2 visible alerts')
@@ -51,6 +61,15 @@ with sync_playwright() as pw:
  with p.expect_download() as brief: click('#saveBrief')
  summary=brief.value.path().read_text()
  assert '#1 |' in summary and '#2 |' not in summary and 'Verified sample' not in summary
+ with p.expect_download() as report: click('#printReport')
+ html=report.value.path().read_text()
+ assert 'Verified sample' not in html and '<td>1</td>' in html and '<td>2</td>' not in html
+ assert '<thead>' in html and 'Time (UTC)' in html
+ printed=b.new_page()
+ printed.set_content(html)
+ assert printed.locator('tbody tr').count()==1 and printed.locator('script').count()==0
+ assert printed.pdf(prefer_css_page_size=True).startswith(b'%PDF')
+ printed.close()
  p.uncheck('#prioritize')
  assert p.locator('#alerts article:visible').count()==1
  p.select_option('#quickScope','80')
@@ -62,7 +81,35 @@ with sync_playwright() as pw:
  assert p.locator('#alerts article:visible').count()==2
  click('#alerts button:text("Acknowledged") >> nth=0')
  see('#history','Verified sample')
+ investigation=b.new_page()
+ investigation.set_default_timeout(5000)
+ investigation.goto(url)
+ investigation.evaluate("""async()=>{
+ const events=[0,1,2,62,63,302,303,3603].map((time,i)=>({time,actor:'alpha',kind:i<3?'login_failure':'note',id:'near-'+i}))
+ events.push({actor:'beta',time:3,kind:'note',id:'other-user'})
+ await api('events',{events})
+ await api('reviews',{id:1,decision:'Acknowledged',note:'timeline test'})
+ }""")
+ investigation.goto(url+'/audit')
+ investigation.click('#list button:text("Incident timeline")')
+ investigation.click('#relatedEvents summary')
+ assert investigation.locator('#relatedEvents li').count()==3
+ investigation.click('#relatedEvents button:text-is("±1 min")')
+ assert investigation.locator('#relatedEvents li').count()==1
+ assert 'near-3' in investigation.inner_text('#relatedEvents')
+ investigation.click('#relatedEvents button:text-is("±60 min")')
+ assert investigation.locator('#relatedEvents li').count()==4
+ assert 'other-user' not in investigation.inner_text('#relatedEvents')
+ investigation.close()
  p.goto(url+'/audit')
+ click('#list button:text("Incident timeline")')
+ see('#incident','Verified sample')
+ p.select_option('#incident select','Event')
+ assert p.locator('#incident li').count() in (3,10)
+ p.select_option('#incident select','Review')
+ assert p.locator('#incident li').count()==1
+ click('#incident button:text("Close incident")')
+ assert p.is_hidden('#incident')
  see('#list','Verified sample')
  p.select_option('#decision','Open')
  assert p.is_disabled('#export')
@@ -241,3 +288,4 @@ with sync_playwright() as pw:
  with p.expect_navigation():click('#eraseLocal')
  b.close()
  print('PASS',name)
+
