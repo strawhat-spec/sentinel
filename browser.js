@@ -6,24 +6,41 @@ function draftNotice(message){
   const target=document.getElementById('draftStatus')||document.getElementById('status')
   if(target)target.textContent=message
 }
+// Compare the exact saved value last loaded by this editor, separately per draft.
+const draftBaseline=new Map()
 function draftRead(key){
-  try{return JSON.parse(localStorage.getItem(draftPrefix+key))}
-  catch{draftNotice('Draft storage unavailable.');return null}
+  try{
+    const raw=localStorage.getItem(draftPrefix+key)
+    const value=JSON.parse(raw)
+    draftBaseline.set(key,raw)
+    return value
+  }catch{draftNotice('Draft storage unavailable.');return null}
+}
+function draftCurrent(key){
+  if(draftBaseline.has(key)&&localStorage.getItem(draftPrefix+key)===draftBaseline.get(key))return true
+  draftNotice('Draft changed in another tab or storage is unavailable. Copy your edits before reloading. Your changes here were not saved.')
+  return false
 }
 function draftWrite(key,value){
   try{
     const raw=JSON.stringify(value)
     if(raw.length>1200000)throw Error('Draft too large')
+    if(!draftCurrent(key))return false
     localStorage.setItem(draftPrefix+key,raw)
+    draftBaseline.set(key,raw)
     draftNotice('Unsubmitted draft saved on this device.')
     return true
   }catch{draftNotice('Latest draft not saved. Copy your input before leaving.');return false}
 }
 function draftRemove(key,expected){
   try{
-    if(expected!==undefined&&JSON.stringify(draftRead(key))!==JSON.stringify(expected))return
+    if(!draftCurrent(key))return false
+    const raw=draftBaseline.get(key)
+    if(expected!==undefined&&raw!==null&&raw!==JSON.stringify(expected))return false
     localStorage.removeItem(draftPrefix+key)
-  }catch{draftNotice('Could not clear draft storage.')}
+    draftBaseline.set(key,null)
+    return true
+  }catch{draftNotice('Could not clear draft storage.');return false}
 }
 function draftClear(){
   for(const key of Object.keys(localStorage))if(key.startsWith(draftPrefix))localStorage.removeItem(key)

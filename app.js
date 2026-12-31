@@ -68,7 +68,7 @@ if(recovering){
   if(typeof draft==='string'){$('log').value=draft;draftNotice('Unsubmitted event draft restored.')}
   $('log').addEventListener('input',()=>draftWrite('intake',$('log').value))
   $('discardDraft').onclick=()=>{
-    draftRemove('intake');$('log').value=sampleLog;draftNotice('Event draft discarded.')
+    if(!draftRemove('intake'))return;$('log').value=sampleLog;draftNotice('Event draft discarded.')
   }
 }
 async function refresh() {
@@ -117,7 +117,7 @@ async function refresh() {
 bind('import',async ()=>{
   const submitted=$('log').value
   const result = await api('events',{events:JSON.parse(submitted)});
-  if(recovering){draftRemove('intake',submitted);draftNotice('Submitted event batch; matching draft cleared.')}
+  if(recovering&&draftRemove('intake',submitted)){draftNotice('Submitted event batch; matching draft cleared.')}
   await refresh();
   return result.inserted+' ingested • '+result.duplicates+' duplicates';
 });
