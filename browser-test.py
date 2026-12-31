@@ -42,7 +42,16 @@ with sync_playwright() as pw:
  assert p.evaluate("JSON.parse(localStorage.getItem(storageKey)).logs.length")==13
  p.fill('#log',original)
  p.fill('#alerts input >> nth=0','Verified sample')
+ click('#brief summary')
+ p.check('#prioritize')
+ see('#briefText','2 visible alerts')
+ assert 'risk 80/100' in p.locator('#alerts article').first.inner_text()
  p.fill('#quickSearch','#1')
+ see('#briefText','1 visible alerts')
+ with p.expect_download() as brief: click('#saveBrief')
+ summary=brief.value.path().read_text()
+ assert '#1 |' in summary and '#2 |' not in summary and 'Verified sample' not in summary
+ p.uncheck('#prioritize')
  assert p.locator('#alerts article:visible').count()==1
  p.select_option('#quickScope','80')
  assert all('risk 80/100' in t for t in p.locator('#alerts article:visible').all_inner_texts())
@@ -52,6 +61,7 @@ with sync_playwright() as pw:
  assert p.locator('#alerts input').first.input_value()=='Verified sample'
  assert p.locator('#alerts article:visible').count()==2
  click('#alerts button:text("Acknowledged") >> nth=0')
+ see('#history','Verified sample')
  p.goto(url+'/audit')
  see('#list','Verified sample')
  p.select_option('#decision','Open')
