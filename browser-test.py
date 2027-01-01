@@ -102,6 +102,7 @@ with sync_playwright() as pw:
  with audit_tab.expect_download() as report: audit_tab.click('#export')
  assert [row['note'] for row in json.loads(report.value.path().read_text())]==['external review']
  audit_tab.click('button:text("Incident timeline")')
+ audit_tab.locator('#incident').filter(has_text='pending').wait_for()
  assert 'pending' in audit_tab.inner_text('#incident')
  writer.evaluate('localStorage.clear()')
  audit_tab.wait_for_function("document.querySelector('#export').disabled")
@@ -375,6 +376,13 @@ with sync_playwright() as pw:
  bulk.click('#brief summary')
  with bulk.expect_download() as report: bulk.click('#saveBrief')
  assert report.value.path().read_text().count(' | Evidence ')==1666
+ bulk.check('#cooldown')
+ assert '80 of 1666' in bulk.text_content('#quickCount')
+ with bulk.expect_download() as compact:bulk.click('#saveBrief')
+ assert compact.value.path().read_text().count(' | Evidence ')==80
+ bulk.click('#quickReset')
+ assert not bulk.is_checked('#cooldown')
+ assert '1666 of 1666' in bulk.text_content('#quickCount')
  bulk.fill('#quickSearch','#1')
  assert bulk.locator('#alerts article').count()==1
  assert bulk.locator('#alertPages').is_hidden()
