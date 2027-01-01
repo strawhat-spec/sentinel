@@ -31,11 +31,39 @@ with sync_playwright() as pw:
    actor:'mobile',id:'case-'+i,kind:'test',time:i
  }))})''')
  reader.goto(url+'/events')
+ blocked=tabs.new_page()
+ blocked.set_default_timeout(5500)
+ blocked.add_init_script('''const read=Storage.prototype.getItem
+ Storage.prototype.getItem=function(...args){
+   if(!window.allowed)throw new DOMException('Denied','SecurityError')
+   return read.apply(this,args)
+ }''')
+ blocked.goto(url+'/events')
+ blocked.locator('#retryRead').wait_for()
+ blocked.evaluate('window.allowed=true')
+ blocked.click('#retryRead')
+ blocked.locator('#count').filter(has_text='101').wait_for()
+ assert blocked.locator('#list article').count()==50
+ blocked.close()
+
  reader.locator('#count').filter(has_text='101 of 101').wait_for()
  reader.fill('#actor','mobile')
  reader.select_option('#sort','desc')
  reader.click('button:text-is("Last page")')
+ # A burst during a failed read must still fetch the newest version.
+ reader.evaluate('''()=>{
+   const original=api
+   api=(...args)=>{
+     api=original
+     return new Promise((resolve,reject)=>{window.failRead=()=>reject(Error('blocked'))})
+   }
+   dispatchEvent(new StorageEvent('storage',{key:storageKey}))
+ }''')
  writer.evaluate('''()=>api('events',{events:[{id:'extra',actor:'mobile',kind:'update',time:120}]})''')
+ reader.evaluate('''()=>{
+   for(let i=0;i<4;i++)dispatchEvent(new StorageEvent('storage',{key:storageKey}))
+   failRead()
+ }''')
  reader.locator('#count').filter(has_text='102 of 102').wait_for()
  assert reader.input_value('#actor')=='mobile' and reader.input_value('#sort')=='desc'
  assert reader.locator('#list article').count()==2
@@ -44,6 +72,21 @@ with sync_playwright() as pw:
  records=json.loads(refreshed.value.path().read_text())
  assert len(records)==102 and records[0]['id']=='extra'
  assert reader.evaluate('document.documentElement.scrollWidth<=innerWidth')
+ # A persistent read failure blocks stale results, with retry in place.
+ reader.evaluate('''()=>{
+   const original=Storage.prototype.getItem
+   window.allowStorage=()=>{Storage.prototype.getItem=original}
+   Storage.prototype.getItem=()=>{throw new DOMException('Denied','SecurityError')}
+   dispatchEvent(new StorageEvent('storage',{key:storageKey}))
+ }''')
+ reader.locator('#retryRead').wait_for()
+ assert reader.locator('.work').evaluate('el=>el.inert')
+ reader.evaluate('allowStorage()')
+ reader.click('#retryRead')
+ reader.locator('#retryRead').wait_for(state='hidden')
+ assert reader.input_value('#actor')=='mobile'
+ assert reader.locator('#list article').count()==2
+
  # The separate review history must also see new decisions and erasure.
  writer.evaluate('''async()=>{
    await api('events',{events:[1,2,3].map(time=>({actor:'review',kind:'login_failure',time,id:'login'+time}))})

@@ -79,23 +79,57 @@ if(typeof storageKey!=='undefined'){
   })
   addEventListener('pageshow',event=>{if(event.persisted)invalidate()})
 }
+const retryRead=el('button','Retry loading')
+retryRead.id='retryRead'
+retryRead.hidden=true
+const work=document.querySelector('.work')
+work.before(retryRead)
+function readFailed(error){
+  // Preserve filters and page position, but prevent actions on stale rows.
+  work.inert=true
+  retryRead.hidden=false
+  retryRead.disabled=false
+  feedback(error.name==='SecurityError'
+    ?'Browser storage is blocked. Allow site storage and retry.'
+    :'Could not load the latest data. Retry before exporting.')
+}
+async function openView(){
+  retryRead.disabled=true
+  try{
+    await start()
+    if(!refreshing){
+      work.inert=false
+      retryRead.hidden=true
+    }
+  }catch(error){readFailed(error)}
+}
+retryRead.onclick=()=>refreshView?refreshView():openView()
 function watchSnapshot(read,apply){
   let version=0,running=false
   refreshView=async()=>{
     version++
     if(running)return
     running=true
+    retryRead.disabled=true
     try{
       // Coalesce changes while the previous locked read is in flight.
       for(;;){
         const current=version
-        const snapshot=await read()
+        let snapshot
+        try{snapshot=await read()}
+        catch(error){
+          // A newer notification supersedes failures as well as results.
+          if(current!==version)continue
+          throw error
+        }
         if(current!==version)continue
         apply(snapshot)
+        work.inert=false
+        retryRead.hidden=true
         refreshing=false
         break
       }
-    }catch{feedback('Refresh failed. Reload before exporting.')}
+    }catch(error){readFailed(error)}
     finally{running=false}
   }
   if(refreshing)refreshView()
@@ -454,6 +488,6 @@ async function start(){
   $('export').onclick=()=>save(route+'.json',JSON.stringify(visible,null,2),'application/json');
 
 }
-start().catch(e=>feedback(e.message));
+openView()
 
 
