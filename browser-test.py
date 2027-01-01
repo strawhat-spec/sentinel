@@ -155,6 +155,29 @@ with sync_playwright() as pw:
  with p.expect_download() as download: click('#export')
  import json
  assert len(json.loads(download.value.path().read_text()))==3
+ # Round-trip the actual filtered archive into an independent workspace.
+ archive=json.loads(download.value.path().read_text())
+ restored=b.new_page()
+ restored.set_default_timeout(4500)
+ restored.goto(url)
+ restored.fill('#log',json.dumps(archive))
+ restored.click('#import')
+ restored.locator('#count').filter(has_text='3 events').wait_for()
+ records=restored.evaluate("JSON.parse(localStorage.getItem(storageKey)).logs")
+ assert records==archive
+ restored.click('#import')
+ restored.locator('#status').filter(has_text='3 duplicates').wait_for()
+ valid=dict(id='date',actor='sample',kind='note',time='2024-02-29T01:00:00+01:00',ts=1709164800)
+ for invalid in [{'ts':0,'time':1},{'ts':'1'},{'ts':None},{'time':['2024-02-29T00:00:00Z']},{'time':'2025-02-29T00:00:00Z'}]:
+  rows=[valid,dict(id='bad',actor='sample',kind='note',**invalid)]
+  restored.fill('#log',json.dumps(rows))
+  restored.click('#import')
+  restored.locator('#status').filter(has_text='Row 2:').wait_for()
+  assert restored.evaluate("JSON.parse(localStorage.getItem(storageKey)).logs")==archive
+ restored.fill('#log',json.dumps([valid]))
+ restored.click('#import')
+ restored.locator('#count').filter(has_text='4 events').wait_for()
+ restored.close()
  click('#reset')
  see('#count','13 of 13')
  p.fill('#find','missing')
