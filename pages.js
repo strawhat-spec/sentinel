@@ -69,7 +69,7 @@ function renderList(items,draw){
 }
 // Watch before the initial read so a second tab cannot race startup.
 let refreshing=false,refreshView
-if(route==='events'&&typeof storageKey!=='undefined'){
+if(typeof storageKey!=='undefined'){
   function invalidate(){
     refreshing=true
     if(refreshView)refreshView()
@@ -101,7 +101,8 @@ function watchSnapshot(read,apply){
   if(refreshing)refreshView()
 }
 async function start(){
-  const state=await api();
+  // The archive needs only the event list, not a second workspace read.
+  const state=route==='events'?{}:await api();
 
   let logs=route==='events'?await api('events'):state.reviews;
   // Keep incident context separate from the filtered review export.
@@ -159,7 +160,9 @@ async function start(){
     showWindow(5)
     const found=entries.length
     entries.push({time:alert.ts*1000,label:'Risk '+alert.score+'/100',type:'Alert'})
-    for(const r of state.reviews.slice().reverse()){
+    // Visit oldest reviews first without copying the entire history.
+    for(let i=logs.length-1;i>=0;i--){
+      const r=logs[i]
       if(r.alert===id)entries.push({time:Date.parse(r.created.replace(' ','T')+'Z'),type:'Review',label:r.decision+' · '+r.note})
     }
     entries.sort((a,b)=>a.time-b.time)
@@ -433,6 +436,14 @@ async function start(){
     $('kind').onchange=$('day').onchange=$('until').onchange=filter
   }else{
     $('decision').onchange=filter
+    watchSnapshot(()=>api(),latest=>{
+      logs=latest.reviews
+      eventIndex=null
+      alerts.clear()
+      for(const alert of latest.alerts)alerts.set(alert.id,alert)
+      indexLogs()
+      filter(true)
+    })
   }
   $('reset').onclick=()=>{
     interval=null
