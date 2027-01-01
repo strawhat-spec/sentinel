@@ -191,18 +191,22 @@ function applySearch(keepPage=false){
   const term=$('quickSearch').value.trim().toLowerCase()
   const scope=$('quickScope').value
   const byId=/^#\d+$/.test(term)
-  matches=quickIndex.filter(({a,text})=>(byId?'#'+a.id===term:text.includes(term))&&(!scope||String(a.score)===scope))
+  const status=$('filter').selectedIndex?$('filter').value:''
+  const queue=status?quickIndex.filter(({a})=>a.status===status):quickIndex
+  matches=queue.filter(({a,text})=>(byId?'#'+a.id===term:text.includes(term))&&(!scope||String(a.score)===scope))
   if($('prioritize').checked)matches.sort(({a},{a:b})=>
     Number(b.status==='Open')-Number(a.status==='Open')||b.score-a.score||b.ts-a.ts||b.id-a.id)
   offset=keepPage===true?Math.min(offset,Math.max(0,Math.floor((matches.length-1)/pageSize)*pageSize)):0
   drawAlerts()
   summarizeAlerts(matches.map(item=>item.a))
-  $('quickCount').textContent=(matches.length||!quickIndex.length)?matches.length+' of '+quickIndex.length+' alerts':'No matching alerts'
+  $('quickCount').textContent=(matches.length||!queue.length)?matches.length+' of '+queue.length+' alerts':'No matching alerts'
 }
 $('prioritize').onchange=applySearch
 $('quickSearch').oninput=applySearch
 $('quickScope').onchange=applySearch
 $('quickReset').onclick=()=>{
+  $('filter').selectedIndex=0
+  $('prioritize').checked=false
   $('quickSearch').value=''
   $('quickScope').value=''
   applySearch()
@@ -261,7 +265,6 @@ async function refresh(keepPage=false) {
     $('bars').append(bar);
   }
   for (const a of s.alerts) {
-    if($('filter').selectedIndex&&a.status!==$('filter').value)continue;
     quickIndex.push({a,text:[a.actor,a.kind,a.status].join(' ').toLowerCase()})
   }
   applySearch(keepPage)
@@ -277,4 +280,5 @@ bind('import',async ()=>{
 
 refresh().catch(err => $('status').textContent = err.message);
 
-$('filter').onchange=()=>refresh().catch(e=>$('status').textContent=e.message);
+// The local browser workspace already holds all statuses in quickIndex.
+$('filter').onchange=typeof draftRead==='function'?applySearch:()=>refresh().catch(e=>$('status').textContent=e.message);

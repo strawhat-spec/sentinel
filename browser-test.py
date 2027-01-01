@@ -294,6 +294,18 @@ with sync_playwright() as pw:
  bulk.click('#alerts button:text-is("Acknowledged") >> nth=0')
  bulk.locator('#reviewed').filter(has_text='1').wait_for()
  assert '51–100' in bulk.locator('#alertPages').inner_text()
+ bulk.select_option('#filter',label='Acknowledged')
+ bulk.locator('#alerts article').filter(has_text='Acknowledged').first.wait_for()
+ bulk.check('#prioritize')
+ bulk.fill('#quickSearch','#1')
+ assert bulk.is_disabled('#saveBrief')
+ bulk.click('#quickReset')
+ assert bulk.input_value('#filter')=='All alerts'
+ assert not bulk.is_checked('#prioritize')
+ assert '1–50 of 1666' in bulk.text_content('#alertPages'),bulk.text_content('#alertPages')
+ assert bulk.locator('#alerts input').first.input_value()=='pending review'
+ with bulk.expect_download() as report: bulk.click('#saveBrief')
+ assert report.value.path().read_text().count(' | Evidence ')==1666
  bulk.close()
  # A fresh browser profile recovers unfinished intake and review notes.
  r=b.new_page()
