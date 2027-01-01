@@ -187,12 +187,26 @@ function setupBackup(){
     <button type="button" id="recoverRaw" hidden>Save unverified text for manual recovery</button>
     <label>Check backup file<input id="backupFile" type="file" accept=".json,application/json"></label>
     <p id="backupStatus" role="status"></p>
-    <button type="button" id="restoreBackup" disabled>Restore into empty workspace</button>`
+    <button type="button" id="restoreBackup" disabled>Restore into empty workspace</button>
+    <button type="button" class="minor" id="cancelRestore" hidden>Cancel restore</button>`
   document.querySelector('.storage').append(panel)
   const file=panel.querySelector('#backupFile'),save=panel.querySelector('#saveBackup')
   const status=panel.querySelector('#backupStatus'),restore=panel.querySelector('#restoreBackup')
   const recover=panel.querySelector('#recoverRaw')
-  let candidate=null,damaged=null
+  const cancel=panel.querySelector('#cancelRestore')
+  let candidate=null,damaged=null,operation=null
+  function cancelRestore(){
+    if(!operation)return
+    operation.abort()
+    operation=null
+    candidate=null
+    restore.disabled=true
+    cancel.hidden=true
+    status.textContent='Restore cancelled. Check the file again to restore.'
+  }
+  cancel.onclick=cancelRestore
+  // A page restored from history must not retain a checked file or queued write.
+  addEventListener('pagehide',cancelRestore)
   function usage(raw){
     return ' · '+Math.floor(raw.length*100/workspaceLimit)+'% of workspace limit'
   }
@@ -222,7 +236,9 @@ function setupBackup(){
       await action()
     }catch(error){
       // Only a failed atomic write may retain a fully checked snapshot.
-      if(error.name==='QuotaExceededError'&&candidate){
+      if(error.name==='AbortError'){
+        cancelRestore()
+      }else if(error.name==='QuotaExceededError'&&candidate){
         status.textContent='Insufficient storage. Nothing restored. Free space and retry in this tab.'
       }else{
         candidate=null
@@ -232,6 +248,8 @@ function setupBackup(){
       file.disabled=save.disabled=false
       recover.hidden=damaged===null
       restore.disabled=!candidate
+      cancel.hidden=!candidate
+      if(!candidate)operation=null
     }
   }
   async function saveDamaged(){
@@ -246,6 +264,8 @@ function setupBackup(){
   recover.onclick=()=>run(saveDamaged)
   save.onclick=()=>run(async()=>{
     candidate=null
+    operation=null
+    cancel.hidden=true
     const raw=await navigator.locks.request(storageKey,()=>localStorage.getItem(storageKey))
     requireInput(raw!==null,'No committed data to export.')
     let summary,canonical
@@ -270,6 +290,9 @@ function setupBackup(){
   })
   file.onchange=()=>run(async()=>{
     candidate=null
+    operation=new AbortController()
+    const {signal}=operation
+    cancel.hidden=false
     const selected=file.files[0]
     file.value=''
     requireInput(selected&&selected.size<=6000000,'Choose a JSON backup up to 6 MB.')
@@ -278,23 +301,31 @@ function setupBackup(){
     try{
       data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await selected.arrayBuffer()))
     }catch{throw Error('Invalid backup file. Select a complete UTF-8 JSON backup.')}
+    signal.throwIfAborted()
     requireInput(data?.format===format,'Wrong application or backup version.')
     const raw=JSON.stringify(data.workspace)
     requireInput(raw&&raw.length<workspaceLimit,'Invalid workspace size.')
     requireInput(data.checksum===await checksum(raw),'Backup checksum mismatch.')
+    signal.throwIfAborted()
     const summary=await validateBackup(data.workspace)
+    signal.throwIfAborted()
     checkEmpty()
     candidate=raw
     status.textContent='Ready to restore · '+summary+usage(raw)
   })
   restore.onclick=()=>run(async()=>{
     requireInput(candidate,'Check a backup first.')
-    // Recheck under the same lock as other writes. One atomic storage operation.
-    await navigator.locks.request(storageKey,()=>{
+    // Cancellation also withdraws a queued lock request before it can write.
+    const {signal}=operation
+    await navigator.locks.request(storageKey,{signal},()=>{
+      signal.throwIfAborted()
       checkEmpty()
       localStorage.setItem(storageKey,candidate)
+      requireInput(localStorage.getItem(storageKey)===candidate,
+        'Storage did not confirm the restored data. Inspect this workspace before retrying.')
+      candidate=null
+      operation=null
     })
-    candidate=null
     location.assign('/')
   })
 }

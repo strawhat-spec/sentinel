@@ -88,6 +88,34 @@ with sync_playwright() as pw:
  assert concurrent.input_value('#log')=='keep me'
  concurrent.click('#discardDraft')
  concurrent.close()
+ # A navigation interruption must not leave a restore armed in a cached page.
+ upload(dest,data,'Ready to restore')
+ dest.evaluate("dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}))")
+ assert dest.is_disabled('#restoreBackup')
+ assert dest.evaluate('localStorage.getItem(storageKey)===null')
+ # Cancel even while waiting for a different client to release the write lock.
+ upload(dest,data,'Ready to restore')
+ dest.evaluate("""()=>{navigator.locks.request(storageKey,()=>new Promise(resolve=>{
+   window.unlockRestore=resolve
+   document.body.dataset.locked='yes'
+ }))}""")
+ dest.locator('body[data-locked=yes]').wait_for(timeout=4000)
+ dest.click('#restoreBackup')
+ dest.click('#cancelRestore')
+ dest.evaluate('unlockRestore()')
+ dest.locator('#backupFile:enabled').wait_for(timeout=4000)
+ assert dest.is_disabled('#restoreBackup')
+ assert dest.evaluate('localStorage.getItem(storageKey)===null')
+ # A silently dropped write must not navigate to an apparently restored workspace.
+ upload(dest,data,'Ready to restore')
+ dest.evaluate("""()=>{
+   const save=Storage.prototype.setItem
+   Storage.prototype.setItem=function(){Storage.prototype.setItem=save}
+ }""")
+ dest.click('#restoreBackup')
+ dest.locator('#backupStatus').filter(has_text='Storage did not confirm').wait_for(timeout=4000)
+ assert dest.is_disabled('#restoreBackup')
+ assert dest.evaluate('localStorage.getItem(storageKey)===null')
  upload(dest,data,'Ready to restore')
  dest.evaluate('''()=>{
    const save=Storage.prototype.setItem
