@@ -5,6 +5,7 @@ for(const page of ['ui',...pages]){
  const html=read(page+'.html','utf8')
    .replace('<script defer','<script defer src="/browser.js"></script><script defer')
    .replace('</nav>','</nav><aside class="storage">Saved in this browser only · Use non-sensitive data. <button id="eraseLocal" class="minor">Clear local data</button></aside>')
+   .replace('JSON array · synthetic events','JSON array · new events or exported archive')
    .replace('<button id="import">','<p id="draftStatus" role="status" class="draft-status">Unsubmitted edits can be recovered on this browser.</p><button type="button" id="discardDraft" class="minor">Discard draft</button><button id="import">')
    .replace('Image or GIF · up to 24 frames','PNG or JPEG · up to 5 MiB')
    .replace('image/jpeg,image/gif','image/jpeg')

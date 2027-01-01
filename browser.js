@@ -73,6 +73,24 @@ document.getElementById('eraseLocal').onclick=async()=>{
 addEventListener('storage',event=>{
   if(event.key===storageKey)document.getElementById('status').textContent='Data changed in another tab. Reload to see the latest version.'
 })
+// Archive exports store Unix seconds as ts. A malformed time must never
+// silently fall back to the archive value, even if both keys are present.
+function eventSeconds(row){
+ const archived=Object.hasOwn(row,'ts')
+ if(!Object.hasOwn(row,'time'))return archived?row.ts:NaN
+ let seconds=row.time
+ if(typeof seconds==='string'){
+   if(!/(Z|[+-]\d\d:\d\d)$/i.test(seconds))return NaN
+   // Date.parse normalizes invalid calendar days such as February 30.
+   const iso=/^(\d{4}-\d{2}-\d{2})/.exec(seconds)
+   if(iso){
+     const day=Date.parse(iso[1]+'T00:00:00Z')
+     if(!Number.isFinite(day)||new Date(day).toISOString().slice(0,10)!==iso[1])return NaN
+   }
+   seconds=Date.parse(seconds)/1000
+ }
+ return archived&&row.ts!==seconds?NaN:seconds
+}
 function processRequest(db,route,data){
  const {logs,alerts,reviews}=db
  if(route==='state')return {events:logs.length,alerts,reviews}
@@ -92,8 +110,8 @@ function processRequest(db,route,data){
    const prefix='Row '+(index+1)+': '
 
    requireInput(row&&[row.id,row.kind,row.actor].every(x=>typeof x==='string'&&x.trim()&&x.length<=120),prefix+'Each event needs a short ID, kind and actor.')
-   const ts=typeof row.time==='number'?row.time:/(Z|[+-]\d\d:\d\d)$/i.test(row.time)?Date.parse(row.time)/1000:NaN
-   requireInput(Number.isFinite(ts)&&ts>=0&&ts<253402300800,prefix+'Use Unix seconds or a date with timezone.')
+   const ts=eventSeconds(row)
+   requireInput(Number.isFinite(ts)&&ts>=0&&ts<253402300800,prefix+'Use Unix seconds or a date with timezone in time, or archive seconds in ts. Both must agree if supplied.')
    const e={id:row.id,actor:row.actor,kind:row.kind,ts}
    if(ids.has(row.id)){
      const prior=ids.get(row.id)
