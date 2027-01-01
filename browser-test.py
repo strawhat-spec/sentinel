@@ -44,7 +44,25 @@ with sync_playwright() as pw:
  records=json.loads(refreshed.value.path().read_text())
  assert len(records)==102 and records[0]['id']=='extra'
  assert reader.evaluate('document.documentElement.scrollWidth<=innerWidth')
+ # The separate review history must also see new decisions and erasure.
+ writer.evaluate('''async()=>{
+   await api('events',{events:[1,2,3].map(time=>({actor:'review',kind:'login_failure',time,id:'login'+time}))})
+   await api('reviews',{id:1,decision:'Open',note:'pending'})
+ }''')
+ audit_tab=tabs.new_page()
+ audit_tab.set_default_timeout(5500)
+ audit_tab.goto(url+'/audit')
+ audit_tab.locator('#count').filter(has_text='1 of 1').wait_for()
+ audit_tab.select_option('#decision','Acknowledged')
+ writer.evaluate('''()=>api('reviews',{id:1,decision:'Acknowledged',note:'external review'})''')
+ audit_tab.locator('#count').filter(has_text='1 of 2').wait_for()
+ with audit_tab.expect_download() as report: audit_tab.click('#export')
+ assert [row['note'] for row in json.loads(report.value.path().read_text())]==['external review']
+ audit_tab.click('button:text("Incident timeline")')
+ assert 'pending' in audit_tab.inner_text('#incident')
  writer.evaluate('localStorage.clear()')
+ audit_tab.wait_for_function("document.querySelector('#export').disabled")
+ assert audit_tab.is_hidden('#incident') and not audit_tab.locator('#list article').count()
  reader.wait_for_function("document.querySelector('#export').disabled")
  assert reader.locator('#list article').count()==0
  tabs.close()
