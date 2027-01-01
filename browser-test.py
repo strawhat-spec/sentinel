@@ -22,7 +22,7 @@ with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=os.getenv('CHROME_BIN'))
  # Restore only committed data, never an existing workspace or another tab's draft.
  import hashlib,json,copy
- source=b.new_page()
+ source=b.new_context().new_page()
  source.goto(url)
  source.evaluate('''async()=>{
    await api('events',{events:[1,2,3].map(time=>({id:'backup-'+time,actor:'test',kind:'login_failure',time}))})
@@ -40,7 +40,25 @@ with sync_playwright() as pw:
  upload(source,data,'already contains')
  assert source.is_disabled('#restoreBackup')
  assert source.evaluate('JSON.parse(localStorage.getItem(storageKey))')==original
- source.close()
+ # A clear in a second tab during validation must cancel the download.
+ peer=source.context.new_page()
+ peer.goto(url)
+ downloads=[]
+ source.on('download',lambda d:downloads.append(d))
+ source.evaluate("""()=>{
+   const validate=validateBackup
+   validateBackup=async db=>{
+     await new Promise(resolve=>{window.resumeValidation=resolve;document.body.dataset.checking="yes"})
+     return validate(db)
+   }
+ }""")
+ source.click('#saveBackup')
+ source.locator("body[data-checking=yes]").wait_for(timeout=4000)
+ peer.evaluate('localStorage.removeItem(storageKey)')
+ source.evaluate('resumeValidation()')
+ source.locator('#backupStatus').filter(has_text='Workspace changed').wait_for(timeout=3500)
+ assert not downloads
+ source.context.close()
  fresh=b.new_context(viewport={'width':360,'height':820})
  dest=fresh.new_page()
  dest.goto(url)
@@ -54,6 +72,11 @@ with sync_playwright() as pw:
  raw=json.dumps(bad['workspace'],separators=(',',':'),ensure_ascii=False)
  bad['checksum']=hashlib.sha256((bad['format']+'\n'+raw).encode()).hexdigest()
  upload(dest,bad,reason)
+ missing=copy.deepcopy(data)
+ missing['workspace'].update(alerts=[],reviews=[])
+ raw=json.dumps(missing['workspace'],separators=(',',':'),ensure_ascii=False)
+ missing['checksum']=hashlib.sha256((missing['format']+'\n'+raw).encode()).hexdigest()
+ upload(dest,missing,'Missing detected alerts')
  assert dest.is_disabled('#restoreBackup') and dest.evaluate('localStorage.getItem(storageKey)===null')
  upload(dest,data,'Ready to restore')
  concurrent=fresh.new_page()
@@ -420,11 +443,26 @@ with sync_playwright() as pw:
  bulk=b.new_page()
  bulk.goto(url)
  bulk.evaluate('''async()=>{await api('events',{events:Array.from({length:5000},(_,i)=>({
-     actor:'sample',id:'batch-'+i,kind:'login_failure',time:i
+     actor:'測'.repeat(78),id:'測'.repeat(56)+'-'+i,kind:'login_failure',time:i
  }))})}''')
  bulk.reload()
  bulk.locator('#quickCount').filter(has_text='1666 of 1666').wait_for()
  assert bulk.locator('#alerts article').count()==50
+ # Exercise a full-size Unicode backup and verify the final record after restore.
+ bulk.click('#workspaceBackup summary')
+ with bulk.expect_download(timeout=60000) as large:bulk.click('#saveBackup')
+ archive=large.value.path()
+ assert 2000000<archive.stat().st_size<=6000000,archive.stat().st_size
+ restored=b.new_page(viewport={'width':360,'height':820})
+ restored.goto(url)
+ restored.click('#workspaceBackup summary')
+ restored.set_input_files('#backupFile',archive)
+ restored.locator('#backupStatus').filter(has_text='Ready to restore').wait_for(timeout=60000)
+ with restored.expect_navigation():restored.click('#restoreBackup')
+ assert restored.evaluate('localStorage.getItem(storageKey)')==bulk.evaluate('localStorage.getItem(storageKey)')
+ assert restored.evaluate("async()=> (await api()).alerts.length===1666")
+ restored.close()
+ bulk.click('#workspaceBackup summary')
  bulk.fill('#alerts input >> nth=0','pending review')
  bulk.click('#alertPages button:text-is("Last page")')
  assert bulk.locator('#alerts article').count()==16
