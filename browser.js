@@ -1,6 +1,7 @@
 'use strict'
 const storageKey='sentinel.workspace.v1'
 // Browser-only recovery; drafts are separate from submitted workspace data.
+const workspaceLimit=1800000
 const draftPrefix=storageKey+'.draft.'
 function draftNotice(message){
   const target=document.getElementById('draftStatus')||document.getElementById('status')
@@ -89,7 +90,7 @@ async function api(route='state',data){
     if(['state'].includes(route) || (route==="events"&&!data))return result
     const updated=JSON.stringify(db)
     if(updated!==raw){
-      requireInput(updated.length<1800000,'Local storage limit reached. Export your work before clearing it.')
+      requireInput(updated.length<workspaceLimit,'Local storage limit reached. Export your work before clearing it.')
       localStorage.setItem(storageKey,updated)
     }
     return result
@@ -183,13 +184,25 @@ function setupBackup(){
     <p>Export committed data only. Drafts stay here. Keep this unencrypted file private.
     Restore a trusted backup in an empty browser profile with no drafts.</p>
     <button type="button" id="saveBackup">Download backup</button>
+    <button type="button" id="recoverRaw" hidden>Save unverified text for manual recovery</button>
     <label>Check backup file<input id="backupFile" type="file" accept=".json,application/json"></label>
     <p id="backupStatus" role="status"></p>
     <button type="button" id="restoreBackup" disabled>Restore into empty workspace</button>`
   document.querySelector('.storage').append(panel)
   const file=panel.querySelector('#backupFile'),save=panel.querySelector('#saveBackup')
   const status=panel.querySelector('#backupStatus'),restore=panel.querySelector('#restoreBackup')
-  let candidate=null
+  const recover=panel.querySelector('#recoverRaw')
+  let candidate=null,damaged=null
+  function usage(raw){
+    return ' · '+Math.floor(raw.length*100/workspaceLimit)+'% of workspace limit'
+  }
+  function download(blob,suffix){
+    const link=document.createElement('a')
+    link.href=URL.createObjectURL(blob)
+    link.download=storageKey.split('.')[0]+suffix
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),2000)
+  }
   async function checksum(raw){
     const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(format+'\n'+raw))
     return Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('')
@@ -200,40 +213,59 @@ function setupBackup(){
       'Restore stopped. This profile already contains data or drafts.')
   }
   async function run(action){
+    if(action!==saveDamaged)damaged=null
+    recover.hidden=true
     file.disabled=save.disabled=restore.disabled=true
     status.textContent='Checking…'
     try{
       requireInput(navigator.locks&&crypto.subtle,'Use a secure browser with Web Locks.')
       await action()
     }catch(error){
-      candidate=null
-      status.textContent=error.name==='Error'?error.message:
-        error.name==='QuotaExceededError'?'Insufficient storage. Nothing restored.':'Cannot read backup or storage. Check the file and browser permissions.'
+      // Only a failed atomic write may retain a fully checked snapshot.
+      if(error.name==='QuotaExceededError'&&candidate){
+        status.textContent='Insufficient storage. Nothing restored. Free space and retry in this tab.'
+      }else{
+        candidate=null
+        status.textContent=error.name==='Error'?error.message:'Cannot read backup or storage. Check the file and browser permissions.'
+      }
     }finally{
       file.disabled=save.disabled=false
+      recover.hidden=damaged===null
       restore.disabled=!candidate
     }
   }
+  async function saveDamaged(){
+    const raw=damaged
+    damaged=null
+    await navigator.locks.request(storageKey,()=>{
+      requireInput(raw!==null&&localStorage.getItem(storageKey)===raw,'Workspace changed. Start a new backup.')
+      download(new Blob([raw],{type:'text/plain;charset=utf-8'}),'-unverified.txt')
+      status.textContent='Unverified text saved for manual recovery only. Keep it private.'
+    })
+  }
+  recover.onclick=()=>run(saveDamaged)
   save.onclick=()=>run(async()=>{
     candidate=null
     const raw=await navigator.locks.request(storageKey,()=>localStorage.getItem(storageKey))
-    requireInput(raw,'No committed data to export.')
-    const workspace=JSON.parse(raw)
-    const summary=await validateBackup(workspace)
-    const canonical=JSON.stringify(workspace)
-    requireInput(canonical.length<1800000,'Workspace is too large to restore.')
+    requireInput(raw!==null,'No committed data to export.')
+    let summary,canonical
+    try{
+      const workspace=JSON.parse(raw)
+      canonical=JSON.stringify(workspace)
+      requireInput(canonical.length<workspaceLimit,'Workspace is too large to restore.')
+      summary=await validateBackup(workspace)
+    }catch{
+      damaged=raw
+      throw Error('Stored data could not be verified. Save a private text copy for manual recovery before clearing anything.')
+    }
     const digest=await checksum(canonical)
     // Avoid serializing the full workspace twice. Recheck after asynchronous work.
     const blob=new Blob(['{"format":',JSON.stringify(format),',"workspace":',canonical,
       ',"checksum":',JSON.stringify(digest),'}'],{type:'application/json'})
     await navigator.locks.request(storageKey,()=>{
       requireInput(localStorage.getItem(storageKey)===raw,'Workspace changed. Start a new backup.')
-      const link=document.createElement('a')
-      link.href=URL.createObjectURL(blob)
-      link.download=storageKey.split('.')[0]+'-backup.json'
-      link.click()
-      setTimeout(()=>URL.revokeObjectURL(link.href),2000)
-      status.textContent='Backup prepared · '+summary
+      download(blob,'-backup.json')
+      status.textContent='Backup prepared · '+summary+usage(canonical)
     })
   })
   file.onchange=()=>run(async()=>{
@@ -241,15 +273,19 @@ function setupBackup(){
     const selected=file.files[0]
     file.value=''
     requireInput(selected&&selected.size<=6000000,'Choose a JSON backup up to 6 MB.')
-    const data=JSON.parse(await selected.text())
+    checkEmpty()
+    let data
+    try{
+      data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await selected.arrayBuffer()))
+    }catch{throw Error('Invalid backup file. Select a complete UTF-8 JSON backup.')}
     requireInput(data?.format===format,'Wrong application or backup version.')
     const raw=JSON.stringify(data.workspace)
-    requireInput(raw&&raw.length<1800000,'Invalid workspace size.')
+    requireInput(raw&&raw.length<workspaceLimit,'Invalid workspace size.')
     requireInput(data.checksum===await checksum(raw),'Backup checksum mismatch.')
     const summary=await validateBackup(data.workspace)
     checkEmpty()
     candidate=raw
-    status.textContent='Ready to restore · '+summary
+    status.textContent='Ready to restore · '+summary+usage(raw)
   })
   restore.onclick=()=>run(async()=>{
     requireInput(candidate,'Check a backup first.')
