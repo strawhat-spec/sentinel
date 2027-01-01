@@ -62,8 +62,7 @@ const example = Array.from({length:13}, (_,i)=>({
 }));
 const sampleLog=JSON.stringify(example,null,2)
 $('log').value=sampleLog;
-// Filter loaded entries in place so the editor and its focus survive a search.
-const alertData=new WeakMap()
+// Keep summaries and exports scoped to all matches, independent of pagination.
 const dashboard=el('details'),riskRows=el('div'),activity=el('div')
 dashboard.id='riskDashboard'
 dashboard.append(el('summary','Risk dashboard'),riskRows,activity)
@@ -129,7 +128,7 @@ function printReport(alerts,summary){
   `))
   const header=el('header'),table=el('table'),head=table.createTHead().insertRow()
   header.append(el('strong','SENTINEL'),el('h1','Alert investigation report'),
-    el('p','Generated '+new Date().toISOString()+' · Visible alerts only'))
+    el('p','Generated '+new Date().toISOString()+' · All filtered alerts, across all pages'))
   for(const line of summary)header.append(el('p',line))
   for(const title of ['ID','Status','Actor','Event type','Risk','Time (UTC)','Evidence IDs'])head.append(el('th',title))
   const body=table.createTBody()
@@ -142,16 +141,7 @@ function printReport(alerts,summary){
   doc.body.append(header,table,el('footer','Review notes are excluded. Keep actor and evidence identifiers private.'))
   save('sentinel-report.html','<!doctype html>'+doc.documentElement.outerHTML,'text/html;charset=utf-8')
 }
-function summarizeAlerts(){
-  const rows=[...$('alerts').children]
-  const ranked=$('prioritize').checked
-  if(ranked)rows.sort((x,y)=>{
-    const a=alertData.get(x),b=alertData.get(y)
-    return Number(b.status==='Open')-Number(a.status==='Open')||b.score-a.score||b.ts-a.ts||b.id-a.id
-  })
-  else rows.sort((x,y)=>alertData.get(x).order-alertData.get(y).order)
-  if(rows.some((row,i)=>row!==$('alerts').children[i]))$('alerts').append(...rows)
-  const visible=rows.filter(row=>row.style.display!=='none').map(row=>alertData.get(row))
+function summarizeAlerts(visible){
   renderRisk(visible)
   const pending=visible.filter(a=>a.status==='Open')
   const actors=new Set(visible.map(a=>a.actor))
@@ -169,24 +159,47 @@ function summarizeAlerts(){
     ...visible.map(a=>'#'+a.id+' | '+a.status+' | '+a.actor+' | '+a.kind+' | risk '+a.score+' | '+new Date(a.ts*1000).toISOString()+' | Evidence '+JSON.parse(a.evidence).join(', '))
   ].join('\n'),'text/plain')
 }
-$('prioritize').onchange=summarizeAlerts
-const quickIndex=new Map()
-function indexEntry(node,id,terms,scope){
-  quickIndex.set(node,{id:'#'+id,text:terms.join(' ').toLowerCase(),scope:String(scope)})
+const pageSize=50
+const alertPages=el('div'),pageLabel=el('small')
+alertPages.id='alertPages'
+alertPages.className='rail'
+alertPages.hidden=true
+pageLabel.setAttribute('role','status')
+$('alerts').before(alertPages)
+let quickIndex=[],matches=[],offset=0
+function pageControl(label,position){
+  const control=el('button',label)
+  control.className='minor'
+  control.onclick=()=>{offset=position();drawAlerts()}
+  return control
 }
-function applySearch(){
+const first=pageControl('First page',()=>0)
+const previous=pageControl('Previous page',()=>offset-pageSize)
+const next=pageControl('Next page',()=>offset+pageSize)
+const last=pageControl('Last page',()=>Math.floor((matches.length-1)/pageSize)*pageSize)
+alertPages.append(pageLabel,first,previous,next,last)
+function drawAlerts(){
+  const end=Math.min(offset+pageSize,matches.length)
+  alertPages.hidden=matches.length<=pageSize
+  first.disabled=previous.disabled=offset===0
+  next.disabled=last.disabled=end===matches.length
+  pageLabel.textContent=matches.length?(offset+1)+'–'+end+' of '+matches.length+' alerts · Reports include all matches':''
+  $('alerts').replaceChildren()
+  for(const item of matches.slice(offset,end))renderAlert(item)
+}
+function applySearch(keepPage=false){
   const term=$('quickSearch').value.trim().toLowerCase()
   const scope=$('quickScope').value
-  let matches=0
-  for(const [node,item] of quickIndex){
-    const found=/^#\d+$/.test(term)?item.id===term:item.text.includes(term)
-    const show=found&&(!scope||item.scope===scope)
-    node.style.display=show?'':'none'
-    if(show)matches++
-  }
-  summarizeAlerts()
-  $('quickCount').textContent=(matches||!quickIndex.size)?matches+' of '+quickIndex.size+' alerts':'No matching alerts'
+  const byId=/^#\d+$/.test(term)
+  matches=quickIndex.filter(({a,text})=>(byId?'#'+a.id===term:text.includes(term))&&(!scope||String(a.score)===scope))
+  if($('prioritize').checked)matches.sort(({a},{a:b})=>
+    Number(b.status==='Open')-Number(a.status==='Open')||b.score-a.score||b.ts-a.ts||b.id-a.id)
+  offset=keepPage===true?Math.min(offset,Math.max(0,Math.floor((matches.length-1)/pageSize)*pageSize)):0
+  drawAlerts()
+  summarizeAlerts(matches.map(item=>item.a))
+  $('quickCount').textContent=(matches.length||!quickIndex.length)?matches.length+' of '+quickIndex.length+' alerts':'No matching alerts'
 }
+$('prioritize').onchange=applySearch
 $('quickSearch').oninput=applySearch
 $('quickScope').onchange=applySearch
 $('quickReset').onclick=()=>{
@@ -204,11 +217,37 @@ if(recovering){
     if(!draftRemove('intake'))return;$('log').value=sampleLog;draftNotice('Event draft discarded.')
   }
 }
-async function refresh() {
+function renderAlert(item){
+    const {a}=item
+    const row = card('alerts', '#'+a.id+' · '+a.actor+' · '+a.status,
+      a.kind+' • '+JSON.parse(a.evidence).length+' in 60 s • risk '+a.score+'/100\n'+
+      new Date(a.ts*1000).toISOString()+'\nEvidence '+JSON.parse(a.evidence).join(', '));
+    row.dataset.state=a.status;
+    const note = el('input');
+    note.placeholder = 'Review note';
+    note.setAttribute('aria-label','Review note for alert '+a.id);
+    if(recovering){
+      note.maxLength=500
+      const key='note-'+a.id,prior=item.note??draftRead(key)
+      if(typeof prior==='string'&&prior.length<=500)note.value=prior
+      note.addEventListener('input',()=>note.value?draftWrite(key,note.value):draftRemove(key))
+    }
+    note.value=item.note??note.value
+    note.addEventListener('input',()=>{item.note=note.value})
+    row.append(note);
+    for (const decision of ['Acknowledged','False positive','Open']) {
+      row.append(button(decision,async ()=>{
+        const submitted=note.value
+        await api('reviews',{id:a.id,decision,note:submitted});
+        if(recovering)draftRemove('note-'+a.id,submitted)
+        await refresh(true);
+      }));
+    }
+}
+async function refresh(keepPage=false) {
   const s = await api();
   $('count').textContent = s.events + ' events';
-  quickIndex.clear()
-  $('alerts').replaceChildren();
+  quickIndex=[]
   $('history').replaceChildren();
   const open=s.alerts.filter(a=>a.status==='Open').length;
   $('opened').textContent=open;
@@ -223,32 +262,9 @@ async function refresh() {
   }
   for (const a of s.alerts) {
     if($('filter').selectedIndex&&a.status!==$('filter').value)continue;
-    const row = card('alerts', '#'+a.id+' · '+a.actor+' · '+a.status,
-      a.kind+' • '+JSON.parse(a.evidence).length+' in 60 s • risk '+a.score+'/100\n'+
-      new Date(a.ts*1000).toISOString()+'\nEvidence '+JSON.parse(a.evidence).join(', '));
-    alertData.set(row,{...a,order:quickIndex.size})
-    indexEntry(row,a.id,[a.actor,a.kind,a.status],a.score)
-    row.dataset.state=a.status;
-    const note = el('input');
-    note.placeholder = 'Review note';
-    note.setAttribute('aria-label','Review note for alert '+a.id);
-    if(recovering){
-      note.maxLength=500
-      const key='note-'+a.id,prior=draftRead(key)
-      if(typeof prior==='string'&&prior.length<=500)note.value=prior
-      note.addEventListener('input',()=>note.value?draftWrite(key,note.value):draftRemove(key))
-    }
-    row.append(note);
-    for (const decision of ['Acknowledged','False positive','Open']) {
-      row.append(button(decision,async ()=>{
-        const submitted=note.value
-        await api('reviews',{id:a.id,decision,note:submitted});
-        if(recovering)draftRemove('note-'+a.id,submitted)
-        await refresh();
-      }));
-    }
+    quickIndex.push({a,text:[a.actor,a.kind,a.status].join(' ').toLowerCase()})
   }
-  applySearch()
+  applySearch(keepPage)
   for (const r of s.reviews) card('history','#'+r.alert+' · '+r.decision,r.created+' UTC • '+r.note);
 }
 bind('import',async ()=>{

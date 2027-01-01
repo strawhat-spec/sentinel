@@ -245,6 +245,33 @@ with sync_playwright() as pw:
  p.fill('#find','absent-actor-9999')
  assert not p.get_by_text('Download peak events').count()
  assert not errors,errors
+ # Maximum batch of clustered failures. Page size must not limit the report.
+ bulk=b.new_page()
+ bulk.goto(url)
+ bulk.evaluate('''async()=>{await api('events',{events:Array.from({length:5000},(_,i)=>({
+     actor:'sample',id:'batch-'+i,kind:'login_failure',time:i
+ }))})}''')
+ bulk.reload()
+ bulk.locator('#quickCount').filter(has_text='1666 of 1666').wait_for()
+ assert bulk.locator('#alerts article').count()==50
+ bulk.fill('#alerts input >> nth=0','pending review')
+ bulk.click('#alertPages button:text-is("Last page")')
+ assert bulk.locator('#alerts article').count()==16
+ assert '#1 ·' in bulk.locator('#alerts article').last.inner_text()
+ bulk.click('#alertPages button:text-is("First page")')
+ assert bulk.locator('#alerts input').first.input_value()=='pending review'
+ bulk.click('#brief summary')
+ with bulk.expect_download() as report: bulk.click('#saveBrief')
+ assert report.value.path().read_text().count(' | Evidence ')==1666
+ bulk.fill('#quickSearch','#1')
+ assert bulk.locator('#alerts article').count()==1
+ assert bulk.locator('#alertPages').is_hidden()
+ bulk.click('#quickReset')
+ bulk.click('#alertPages button:text-is("Next page")')
+ bulk.click('#alerts button:text-is("Acknowledged") >> nth=0')
+ bulk.locator('#reviewed').filter(has_text='1').wait_for()
+ assert '51–100' in bulk.locator('#alertPages').inner_text()
+ bulk.close()
  # A fresh browser profile recovers unfinished intake and review notes.
  r=b.new_page()
  r.goto(url)
