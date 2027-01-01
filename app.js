@@ -244,7 +244,7 @@ function renderAlert(item){
       note.maxLength=500
       const key='note-'+a.id,prior=item.note??draftRead(key)
       if(typeof prior==='string'&&prior.length<=500)note.value=prior
-      note.addEventListener('input',()=>note.value?draftWrite(key,note.value):draftRemove(key))
+      note.addEventListener('input',()=>note.value?draftWrite(key,note.value):clearNoteDraft(key))
     }
     note.value=item.note??note.value
     note.addEventListener('input',()=>{item.note=note.value})

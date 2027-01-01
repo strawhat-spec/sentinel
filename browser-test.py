@@ -105,9 +105,9 @@ with sync_playwright() as pw:
  audit_tab.locator('#incident').filter(has_text='pending').wait_for()
  assert 'pending' in audit_tab.inner_text('#incident')
  writer.evaluate('localStorage.clear()')
- audit_tab.wait_for_function("document.querySelector('#export').disabled")
+ audit_tab.locator('#export:disabled').wait_for(state='attached')
  assert audit_tab.is_hidden('#incident') and not audit_tab.locator('#list article').count()
- reader.wait_for_function("document.querySelector('#export').disabled")
+ reader.locator('#export:disabled').wait_for(state='attached')
  assert reader.locator('#list article').count()==0
  tabs.close()
  p=b.new_page()
@@ -325,7 +325,7 @@ with sync_playwright() as pw:
   p.set_viewport_size({'width':width,'height':820})
   for path in ['']+routes.split():
    p.goto(url+'/'+path)
-   p.wait_for_function("document.querySelector('#count').textContent.length>0")
+   p.locator('#count:not(:empty)').wait_for(state='attached')
    assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'),(path,width)
  p.evaluate("""()=>{const db=JSON.parse(localStorage.getItem(storageKey))
  db.logs=db.logs.slice(0,4).map((e,i)=>({...e,ts:[58,59,60,118][i]}))
@@ -419,7 +419,24 @@ with sync_playwright() as pw:
  r.click('#import')
  r.locator('#count').filter(has_text='13 events').wait_for()
  note=r.get_by_role('textbox',name='Review note for alert 1')
+ note.fill('Older saved note')
+ r.evaluate("""()=>{
+   const save=Storage.prototype.setItem
+   window.resumeWrites=()=>{Storage.prototype.setItem=save}
+   Storage.prototype.setItem=function(key,value){
+     if(key.startsWith(draftPrefix))throw new DOMException('Full','QuotaExceededError')
+     return save.call(this,key,value)
+   }
+ }""")
  note.fill('Unsubmitted review')
+ # A different review refreshes the whole queue while draft storage is full.
+ r.locator('article').filter(has=r.get_by_role('textbox',name='Review note for alert 2')).get_by_role('button',name='Acknowledged',exact=True).click()
+ r.locator('#history').filter(has_text='#2').wait_for()
+ assert note.input_value()=='Unsubmitted review'
+ assert r.is_visible('#retryDraft')
+ r.evaluate('resumeWrites()')
+ r.click('#retryDraft')
+ assert r.is_hidden('#retryDraft')
  r.reload()
  assert r.get_by_role('textbox',name='Review note for alert 1').input_value()=='Unsubmitted review'
  r.locator('article').filter(has=r.get_by_role('textbox',name='Review note for alert 1')).get_by_role('button',name='Acknowledged',exact=True).click()

@@ -8,7 +8,30 @@ function draftNotice(message){
 }
 // Compare the exact saved value last loaded by this editor, separately per draft.
 const draftBaseline=new Map()
+// A refresh can replace review inputs. Keep unsaved edits until retry or discard.
+const pendingDrafts=new Map()
+const retryDraft=document.createElement('button')
+retryDraft.type='button'
+retryDraft.className='minor'
+retryDraft.id='retryDraft'
+retryDraft.textContent='Retry saving drafts'
+retryDraft.hidden=true
+document.getElementById('draftStatus')?.after(retryDraft)
+function finishDraft(key){
+  pendingDrafts.delete(key)
+  retryDraft.hidden=!pendingDrafts.size
+}
+retryDraft.onclick=()=>{
+  for(const [key,value] of [...pendingDrafts]){
+    if(value===null)draftRemove(key)
+    else draftWrite(key,value)
+  }
+  draftNotice(pendingDrafts.size
+    ?'Some edits are still unsaved. Check storage and other tabs. Copy your edits before leaving.'
+    :'Draft changes saved on this device.')
+}
 function draftRead(key){
+  if(pendingDrafts.has(key))return pendingDrafts.get(key)
   try{
     const raw=localStorage.getItem(draftPrefix+key)
     const value=JSON.parse(raw)
@@ -22,23 +45,33 @@ function draftCurrent(key){
   return false
 }
 function draftWrite(key,value){
+  pendingDrafts.set(key,value)
+  retryDraft.hidden=false
   try{
     const raw=JSON.stringify(value)
     if(raw.length>1200000)throw Error('Draft too large')
     if(!draftCurrent(key))return false
     localStorage.setItem(draftPrefix+key,raw)
     draftBaseline.set(key,raw)
-    draftNotice('Unsubmitted draft saved on this device.')
+    finishDraft(key)
+    draftNotice(pendingDrafts.size?'Other drafts still need saving.':'Unsubmitted draft saved on this device.')
     return true
   }catch{draftNotice('Latest draft not saved. Copy your input before leaving.');return false}
 }
+function clearNoteDraft(key){
+  pendingDrafts.set(key,null)
+  retryDraft.hidden=false
+  return draftRemove(key)
+}
 function draftRemove(key,expected){
   try{
-    if(!draftCurrent(key))return false
-    const raw=draftBaseline.get(key)
+    // A completed submission may clear only the exact edit it submitted.
+    const raw=pendingDrafts.has(key)?JSON.stringify(pendingDrafts.get(key)):draftBaseline.get(key)
     if(expected!==undefined&&raw!==null&&raw!==JSON.stringify(expected))return false
+    if(!draftCurrent(key))return false
     localStorage.removeItem(draftPrefix+key)
     draftBaseline.set(key,null)
+    finishDraft(key)
     return true
   }catch{draftNotice('Could not clear draft storage.');return false}
 }
