@@ -92,6 +92,7 @@ async function api(route='state',data){
     if(updated!==raw){
       requireInput(updated.length<workspaceLimit,'Local storage limit reached. Export your work before clearing it.')
       localStorage.setItem(storageKey,updated)
+      invalidateSmartSearch()
     }
     return result
   }
@@ -376,3 +377,108 @@ async function validateBackup(db){
   return events.size+' events · '+alerts.size+' alerts · '+db.reviews.length+' reviews'
 }
 setupBackup()
+
+// Keep the existing filters available even when optional model assets are offline.
+let invalidateSmartSearch=()=>{}
+function setupSmartSearch(){
+  const anchor=document.getElementById('monitor')
+  if(!anchor)return
+  const panel=document.createElement('details')
+  panel.id='smartSearch'
+  panel.innerHTML=`<summary>Search alerts by meaning <span>Local AI</span></summary>
+    <p id="smartHelp">Compares up to 100 newest alerts by activity, actor and latest saved review note. Uses the first 400 characters per match. First search downloads about 34 MB. Runs on this device with no paid API.</p>
+    <form role="search" aria-label="Search alerts by meaning">
+      <label for="smartQuery">Describe what you need</label>
+      <div class="row"><input id="smartQuery" type="search" autocomplete="off" maxlength="240"
+        aria-describedby="smartHelp" placeholder="e.g. repeated sign-in trouble" required>
+        <button type="submit">Search by meaning</button>
+        <button id="smartStop" class="minor" type="button" hidden>Cancel</button>
+      </div>
+    </form>
+    <p role="status" id="smartStatus"></p><ol id="smartResults"></ol>`
+  anchor.after(panel)
+  const form=panel.querySelector('form'),query=panel.querySelector('input')
+  const start=form.querySelector('[type=submit]'),stop=panel.querySelector('#smartStop')
+  const status=panel.querySelector('#smartStatus'),results=panel.querySelector('ol')
+  let current=null
+  function reset(message){
+    current?.abort()
+    current=null
+    start.disabled=false
+    stop.hidden=true
+    results.replaceChildren()
+    status.textContent=message
+  }
+  invalidateSmartSearch=()=>{
+    if(current||results.childElementCount)reset('Workspace changed. Search again for updated matches.')
+  }
+  addEventListener('storage',e=>{if(e.key===null||e.key===storageKey)invalidateSmartSearch()})
+  addEventListener('pagehide',()=>reset(''))
+  panel.ontoggle=()=>{if(!panel.open)reset('')}
+  query.oninput=()=>reset('')
+  stop.onclick=()=>{reset('Search cancelled.');query.focus()}
+  async function records(){
+    const state=await api()
+    const latest=new Map()
+    for(const review of state.reviews){
+      if(!latest.has(review.alert))latest.set(review.alert,review.note)
+    }
+    return state.alerts.sort((a,b)=>b.ts-a.ts||b.id-a.id).slice(0,100).map(a=>({
+      title:'Alert #'+a.id+' · '+a.status+' · Risk '+a.score,
+      text:[a.kind==='login_failure'?'Repeated failed logins':'Burst of API requests',a.actor,latest.get(a.id)].filter(Boolean).join(' · '),
+      open:async()=>{
+        await refresh()
+        if(!results.childElementCount)return
+        document.getElementById('filter').selectedIndex=0
+        document.getElementById('prioritize').checked=false
+        document.getElementById('cooldown').checked=false
+        document.getElementById('quickScope').value=''
+        const search=document.getElementById('quickSearch')
+        search.value='#'+a.id
+        search.dispatchEvent(new Event('input'))
+        search.focus()
+      }
+    }))
+  }
+  function addMatch(row){
+    const item=document.createElement('li'),open=document.createElement('button'),body=document.createElement('p')
+    open.type='button'
+    open.className='minor'
+    open.textContent=row.title
+    open.onclick=async()=>{
+      try{await row.open()}catch{reset('Could not open this match. Check browser storage.')}
+    }
+    body.textContent=row.text.length>400?row.text.slice(0,400)+'…':row.text
+    item.append(open,body)
+    results.append(item)
+  }
+  form.onsubmit=async event=>{
+    event.preventDefault()
+    const term=query.value.trim()
+    if(!term){reset('Enter a description.');query.focus();return}
+    reset('Reading local records…')
+    const task=new AbortController()
+    current=task
+    start.disabled=true
+    stop.hidden=false
+    let rows
+    try{
+      rows=await records()
+      if(current!==task)return
+      if(!rows.length){status.textContent='Import events that trigger alerts before searching.';return}
+      status.textContent='Loading local search and comparing '+rows.length+' alerts…'
+      const {rank}=await import('/smart.mjs')
+      if(current!==task)return
+      const matches=await rank(term,rows.map(r=>r.text.slice(0,400)),task.signal)
+      if(current!==task)return
+      for(const hit of matches.slice(0,5))addMatch(rows[hit.index])
+      status.textContent=results.childElementCount?
+        'Closest matches from '+rows.length+' alerts. Choose a result to open it.':'No matches. Try another description.'
+    }catch{
+      if(current===task)reset(rows?'Local search is unavailable. Retry or use the regular search.':'Cannot read alerts. Check browser storage.')
+    }finally{
+      if(current===task){current=null;start.disabled=false;stop.hidden=true}
+    }
+  }
+}
+setupSmartSearch()
