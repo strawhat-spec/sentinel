@@ -20,6 +20,34 @@ threading.Thread(target=server.serve_forever,daemon=True).start()
 url='http://127.0.0.1:'+str(server.server_port)
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=os.getenv('CHROME_BIN'))
+ # A mobile read-only view must follow updates and erasure from another tab.
+ import json
+ tabs=b.new_context(viewport={'width':360,'height':820})
+ writer=tabs.new_page()
+ writer.goto(url)
+ reader=tabs.new_page()
+ reader.set_default_timeout(5500)
+ writer.evaluate('''()=>api('events',{events:Array.from({length:101},(_,i)=>({
+   actor:'mobile',id:'case-'+i,kind:'test',time:i
+ }))})''')
+ reader.goto(url+'/events')
+ reader.locator('#count').filter(has_text='101 of 101').wait_for()
+ reader.fill('#actor','mobile')
+ reader.select_option('#sort','desc')
+ reader.click('button:text-is("Last page")')
+ writer.evaluate('''()=>api('events',{events:[{id:'extra',actor:'mobile',kind:'update',time:120}]})''')
+ reader.locator('#count').filter(has_text='102 of 102').wait_for()
+ assert reader.input_value('#actor')=='mobile' and reader.input_value('#sort')=='desc'
+ assert reader.locator('#list article').count()==2
+ assert reader.locator('#kind option[value=update]').count()==1
+ with reader.expect_download() as refreshed: reader.click('#export')
+ records=json.loads(refreshed.value.path().read_text())
+ assert len(records)==102 and records[0]['id']=='extra'
+ assert reader.evaluate('document.documentElement.scrollWidth<=innerWidth')
+ writer.evaluate('localStorage.clear()')
+ reader.wait_for_function("document.querySelector('#export').disabled")
+ assert reader.locator('#list article').count()==0
+ tabs.close()
  p=b.new_page()
  p.set_default_timeout(4500)
  errors=[]

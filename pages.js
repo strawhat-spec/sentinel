@@ -50,6 +50,7 @@ function bytes(file) {
   });
 }
 function save(name, content, type = 'text/plain') {
+  if(refreshing){feedback('Wait for the latest data before exporting.');return}
   const link = el('a');
   link.href = URL.createObjectURL(new Blob([content], {type}));
   link.download = name;
@@ -66,10 +67,43 @@ function renderList(items,draw){
   $('list').replaceChildren();
   for(const item of items)draw(item);
 }
+// Watch before the initial read so a second tab cannot race startup.
+let refreshing=false,refreshView
+if(route==='events'&&typeof storageKey!=='undefined'){
+  function invalidate(){
+    refreshing=true
+    if(refreshView)refreshView()
+  }
+  addEventListener('storage',event=>{
+    if(event.key===storageKey||event.key===null)invalidate()
+  })
+  addEventListener('pageshow',event=>{if(event.persisted)invalidate()})
+}
+function watchSnapshot(read,apply){
+  let version=0,running=false
+  refreshView=async()=>{
+    version++
+    if(running)return
+    running=true
+    try{
+      // Coalesce changes while the previous locked read is in flight.
+      for(;;){
+        const current=version
+        const snapshot=await read()
+        if(current!==version)continue
+        apply(snapshot)
+        refreshing=false
+        break
+      }
+    }catch{feedback('Refresh failed. Reload before exporting.')}
+    finally{running=false}
+  }
+  if(refreshing)refreshView()
+}
 async function start(){
   const state=await api();
 
-  const logs=route==='events'?await api('events'):state.reviews;
+  let logs=route==='events'?await api('events'):state.reviews;
   // Keep incident context separate from the filtered review export.
   const incident=el('section')
   incident.hidden=true
@@ -149,14 +183,19 @@ async function start(){
     incident.focus()
   }
   const terms=new Map()
-  for(const x of logs){
-    const fields=route==='events'
-      ? [x.actor,x.kind,x.id,new Date(x.ts*1000).toISOString()]
-      : ['#'+x.alert,x.decision,x.created+' UTC',x.note]
-    terms.set(x,(fields.join(' ')+' '+JSON.stringify(x)).toLowerCase())
+  const orders=new Map()
+  function indexLogs(){
+    terms.clear()
+    orders.clear()
+    orders.set('',logs)
+    for(const x of logs){
+      const fields=route==='events'
+        ? [x.actor,x.kind,x.id,new Date(x.ts*1000).toISOString()]
+        : ['#'+x.alert,x.decision,x.created+' UTC',x.note]
+      terms.set(x,(fields.join(' ')+' '+JSON.stringify(x)).toLowerCase())
+    }
   }
-  // Archive contents stay fixed until reload. Reuse stable timestamp order across searches.
-  const orders=new Map([['',logs]])
+  indexLogs()
   function orderedLogs(sort){
     if(!orders.has(sort)){
       const direction=sort==='desc'?-1:1
@@ -286,7 +325,7 @@ async function start(){
       }
     })
   }
-  const filter=()=>{
+  const filter=(keepPage=false)=>{
     const query=$('find').value.trim().toLowerCase()
     const actor=$('actor')?.value.trim()
     const decision=$('decision')?.value,kind=$('kind')?.value,day=$('day')?.value
@@ -368,14 +407,28 @@ async function start(){
           (latest===earliest?'':' to '+utc(latest)+' · '+(latest-earliest)+' seconds elapsed')))
       }
     }
-    offset=0
+    offset=keepPage===true?Math.min(offset,Math.floor(Math.max(0,visible.length-1)/50)*50):0
     render()
     $('export').disabled=!visible.length;
     feedback(invalid?'Choose an end date on or after the start date.':visible.length?'':logs.length?'No matches. Clear your search to see all entries.':'No entries yet. Import events in the dashboard first.');
     $('count').textContent=visible.length+' of '+logs.length;
   };
   if(route==='events'){
-    for(const kind of [...new Set(logs.map(e=>e.kind))].sort())option($('kind'),kind,kind)
+    function updateKinds(){
+      const field=$('kind'),selected=field.value
+      const kinds=new Set(logs.map(e=>e.kind))
+      if(selected)kinds.add(selected)
+      field.options.length=1
+      for(const kind of [...kinds].sort())option(field,kind,kind)
+      field.value=selected
+    }
+    updateKinds()
+    watchSnapshot(()=>api('events'),entries=>{
+      logs=entries
+      indexLogs()
+      updateKinds()
+      filter(true)
+    })
     $('actor').oninput=$('sort').onchange=filter
     $('kind').onchange=$('day').onchange=$('until').onchange=filter
   }else{
