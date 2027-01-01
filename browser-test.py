@@ -96,10 +96,32 @@ with sync_playwright() as pw:
  dest.click('#restoreBackup')
  dest.locator('#backupStatus').filter(has_text='Insufficient storage').wait_for()
  assert dest.evaluate('localStorage.getItem(storageKey)===null')
- upload(dest,data,'Ready to restore')
+ assert dest.is_enabled('#restoreBackup')
+ # Retry must use the checked snapshot, without re-reading the file.
  with dest.expect_navigation():dest.click('#restoreBackup')
  assert dest.evaluate('JSON.parse(localStorage.getItem(storageKey))')==original
  assert dest.evaluate('!Object.keys(localStorage).some(key=>key.startsWith(draftPrefix))')
+ # Preserve damaged storage for manual recovery without certifying it as a backup.
+ damaged='{"truncated":"測'
+ dest.evaluate('(text)=>localStorage.setItem(storageKey,text)',damaged)
+ dest.click('#workspaceBackup summary')
+ dest.click('#saveBackup')
+ dest.locator('#recoverRaw').wait_for(timeout=4000)
+ with dest.expect_download() as raw_file:dest.click('#recoverRaw')
+ assert raw_file.value.suggested_filename.endswith('.txt')
+ assert raw_file.value.path().read_text()==damaged
+ assert dest.evaluate('localStorage.getItem(storageKey)')==damaged
+ dest.click('#saveBackup')
+ dest.locator('#recoverRaw').wait_for(timeout=4000)
+ dest.evaluate('localStorage.removeItem(storageKey)')
+ dest.click('#recoverRaw')
+ dest.locator('#backupStatus').filter(has_text='Workspace changed').wait_for(timeout=4000)
+ # Invalid input must invalidate the previous preview before it can be restored.
+ upload(dest,data,'Ready to restore')
+ dest.set_input_files('#backupFile',{'name':'broken.json','mimeType':'application/json','buffer':b'{"data":'})
+ dest.locator('#backupStatus').filter(has_text='Invalid backup file').wait_for(timeout=4000)
+ assert dest.is_disabled('#restoreBackup')
+ assert dest.evaluate('localStorage.getItem(storageKey)===null')
  fresh.close()
  # A mobile read-only view must follow updates and erasure from another tab.
  import json
@@ -458,6 +480,8 @@ with sync_playwright() as pw:
  restored.click('#workspaceBackup summary')
  restored.set_input_files('#backupFile',archive)
  restored.locator('#backupStatus').filter(has_text='Ready to restore').wait_for(timeout=60000)
+ assert 'workspace limit' in restored.inner_text('#backupStatus')
+ assert restored.evaluate('document.documentElement.scrollWidth<=innerWidth')
  with restored.expect_navigation():restored.click('#restoreBackup')
  assert restored.evaluate('localStorage.getItem(storageKey)')==bulk.evaluate('localStorage.getItem(storageKey)')
  assert restored.evaluate("async()=> (await api()).alerts.length===1666")
