@@ -172,3 +172,127 @@ function processRequest(db,route,data){
  }
  return {inserted,duplicates:input.length-inserted}
 }
+
+// One committed snapshot per backup. Drafts never leave their browser profile.
+function setupBackup(){
+  const format=storageKey+'.backup.v1'
+  const panel=document.createElement('details')
+  panel.id='workspaceBackup'
+  panel.style.maxWidth='100%'
+  panel.innerHTML=`<summary>Backup and restore</summary>
+    <p>Export committed data only. Drafts stay here. Keep this unencrypted file private.
+    Restore a trusted backup in an empty browser profile with no drafts.</p>
+    <button type="button" id="saveBackup">Download backup</button>
+    <label>Check backup file<input id="backupFile" type="file" accept=".json,application/json"></label>
+    <p id="backupStatus" role="status"></p>
+    <button type="button" id="restoreBackup" disabled>Restore into empty workspace</button>`
+  document.querySelector('.storage').append(panel)
+  const file=panel.querySelector('#backupFile'),save=panel.querySelector('#saveBackup')
+  const status=panel.querySelector('#backupStatus'),restore=panel.querySelector('#restoreBackup')
+  let candidate=null
+  async function checksum(raw){
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(format+'\n'+raw))
+    return Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('')
+  }
+  function checkEmpty(){
+    requireInput(localStorage.getItem(storageKey)===null&&pendingDrafts.size===0&&
+      !Object.keys(localStorage).some(k=>k.startsWith(draftPrefix)),
+      'Restore stopped. This profile already contains data or drafts.')
+  }
+  async function run(action){
+    file.disabled=save.disabled=restore.disabled=true
+    status.textContent='Checking…'
+    try{
+      requireInput(navigator.locks&&crypto.subtle,'Use a secure browser with Web Locks.')
+      await action()
+    }catch(error){
+      candidate=null
+      status.textContent=error.name==='Error'?error.message:
+        error.name==='QuotaExceededError'?'Insufficient storage. Nothing restored.':'Cannot read backup or storage. Check the file and browser permissions.'
+    }finally{
+      file.disabled=save.disabled=false
+      restore.disabled=!candidate
+    }
+  }
+  save.onclick=()=>run(async()=>{
+    candidate=null
+    const raw=await navigator.locks.request(storageKey,()=>localStorage.getItem(storageKey))
+    requireInput(raw,'No committed data to export.')
+    const workspace=JSON.parse(raw)
+    const summary=await validateBackup(workspace)
+    const data=JSON.stringify({format,workspace,checksum:await checksum(JSON.stringify(workspace))})
+    const link=document.createElement('a')
+    link.href=URL.createObjectURL(new Blob([data],{type:'application/json'}))
+    link.download=storageKey.split('.')[0]+'-backup.json'
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),2000)
+    status.textContent='Backup prepared · '+summary
+  })
+  file.onchange=()=>run(async()=>{
+    candidate=null
+    const selected=file.files[0]
+    file.value=''
+    requireInput(selected&&selected.size<=6000000,'Choose a JSON backup up to 6 MB.')
+    const data=JSON.parse(await selected.text())
+    requireInput(data?.format===format,'Wrong application or backup version.')
+    const raw=JSON.stringify(data.workspace)
+    requireInput(raw&&raw.length<1800000,'Invalid workspace size.')
+    requireInput(data.checksum===await checksum(raw),'Backup checksum mismatch.')
+    const summary=await validateBackup(data.workspace)
+    checkEmpty()
+    candidate=raw
+    status.textContent='Ready to restore · '+summary
+  })
+  restore.onclick=()=>run(async()=>{
+    requireInput(candidate,'Check a backup first.')
+    // Recheck under the same lock as other writes. One atomic storage operation.
+    await navigator.locks.request(storageKey,()=>{
+      checkEmpty()
+      localStorage.setItem(storageKey,candidate)
+    })
+    candidate=null
+    location.assign('/')
+  })
+}
+function backupField(value,max){
+  return typeof value==='string'&&value.trim().length>0&&value.length<=max
+}
+function backupTime(value){
+  if(typeof value!=='string'||!/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(value))return false
+  const iso=value.replace(' ','T')+'.000Z'
+  return Number.isFinite(Date.parse(iso))&&new Date(iso).toISOString()===iso
+}
+function backupShape(row,keys){
+  return row&&typeof row==='object'&&!Array.isArray(row)&&Object.keys(row).length===keys.length&&keys.every(key=>Object.hasOwn(row,key))
+}
+async function validateBackup(db){
+  requireInput(backupShape(db,['logs','alerts','reviews'])&&Array.isArray(db.logs)&&db.logs.length>0&&db.logs.length<=5000&&
+    Array.isArray(db.alerts)&&Array.isArray(db.reviews),'Invalid event workspace.')
+  const events=new Map(),evidence=new Set(),alerts=new Map(),latest=new Map()
+  for(const e of db.logs){
+    requireInput(backupShape(e,['id','actor','kind','ts'])&&[e.id,e.actor,e.kind].every(x=>backupField(x,120))&&
+      Number.isFinite(e.ts)&&e.ts>=0&&e.ts<253402300800&&!events.has(e.id),'Invalid or duplicate event.')
+    events.set(e.id,e)
+  }
+  for(const a of db.alerts){
+    requireInput(backupShape(a,['id','actor','kind','ts','evidence','score','status'])&&
+      a.id===db.alerts.length-alerts.size&&typeof a.evidence==='string','Invalid alert.')
+    const ids=JSON.parse(a.evidence)
+    const threshold=a.kind==='login_failure'?3:a.kind==='api_request'?10:0
+    requireInput(threshold&&a.score===(threshold===3?80:60)&&Array.isArray(ids)&&ids.length===threshold&&
+      new Set(ids).size===threshold&&!evidence.has(JSON.stringify(ids))&&ids.every(id=>{
+        const e=events.get(id)
+        return e&&e.kind===a.kind&&e.actor===a.actor&&e.ts<=a.ts&&a.ts-e.ts<=60
+      })&&events.get(ids.at(-1)).ts===a.ts,'Invalid alert evidence.')
+    evidence.add(JSON.stringify(ids))
+    alerts.set(a.id,a)
+  }
+  for(const r of db.reviews){
+    requireInput(backupShape(r,['alert','decision','created','note'])&&alerts.has(r.alert)&&backupTime(r.created)&&
+      ['Acknowledged','Open','False positive'].includes(r.decision)&&typeof r.note==='string'&&r.note.length<=500,'Invalid review.')
+    if(!latest.has(r.alert))latest.set(r.alert,r.decision)
+  }
+  for(const a of alerts.values())requireInput(a.status===(latest.get(a.id)||'Open'),'Review status mismatch.')
+  return events.size+' events · '+alerts.size+' alerts · '+db.reviews.length+' reviews'
+}
+setupBackup()
