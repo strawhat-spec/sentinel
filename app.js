@@ -194,6 +194,16 @@ function applySearch(keepPage=false){
   const status=$('filter').selectedIndex?$('filter').value:''
   const queue=status?quickIndex.filter(({a})=>a.status===status):quickIndex
   matches=queue.filter(({a,text})=>(byId?'#'+a.id===term:text.includes(term))&&(!scope||String(a.score)===scope))
+  if($('cooldown').checked){
+    const last=new Map(),keep=new Set()
+    for(const item of [...matches].sort((x,y)=>x.a.ts-y.a.ts||x.a.id-y.a.id)){
+      const {actor,kind,ts}=item.a,key=JSON.stringify([actor,kind])
+      if(last.has(key)&&ts-last.get(key)<=60)continue
+      last.set(key,ts)
+      keep.add(item)
+    }
+    matches=matches.filter(item=>keep.has(item))
+  }
   if($('prioritize').checked)matches.sort(({a},{a:b})=>
     Number(b.status==='Open')-Number(a.status==='Open')||b.score-a.score||b.ts-a.ts||b.id-a.id)
   offset=keepPage===true?Math.min(offset,Math.max(0,Math.floor((matches.length-1)/pageSize)*pageSize)):0
@@ -201,12 +211,12 @@ function applySearch(keepPage=false){
   summarizeAlerts(matches.map(item=>item.a))
   $('quickCount').textContent=(matches.length||!queue.length)?matches.length+' of '+queue.length+' alerts':'No matching alerts'
 }
-$('prioritize').onchange=applySearch
+$('cooldown').onchange=$('prioritize').onchange=applySearch
 $('quickSearch').oninput=applySearch
 $('quickScope').onchange=applySearch
 $('quickReset').onclick=()=>{
   $('filter').selectedIndex=0
-  $('prioritize').checked=false
+  $('cooldown').checked=$('prioritize').checked=false
   $('quickSearch').value=''
   $('quickScope').value=''
   applySearch()
