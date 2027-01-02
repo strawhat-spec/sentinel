@@ -20,7 +20,7 @@ for (const file of ['app.js','pages.js']){
 copyFileSync('browser.js','public/browser.js')
 write('public/style.css',read('style.css','utf8')+'\n.storage{font-size:13px;padding:10px 0;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.storage button{font-size:12px;padding:6px 12px}article,p,button{overflow-wrap:anywhere}.draft-status{font-size:12px;margin:8px 0;overflow-wrap:anywhere}#discardDraft{margin:0 0 8px} @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}')
 write('public/_headers',`/*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
   Cache-Control: no-cache
@@ -32,6 +32,8 @@ const digest=createHash('sha256')
 for(const name of ['index.html','app.js','pages.js','browser.js','style.css','_headers',...pages.map(p=>p+'.html')]){
  digest.update(name).update(read('public/'+name))
 }
+import {addSearch} from './smart-build.mjs'
+addSearch(digest)
 const worker=read('worker.mjs','utf8')
 const release=digest.update(worker).digest('hex').slice(0,12)
 write('public/_worker.js',worker.replace('BUILD_ID',release))

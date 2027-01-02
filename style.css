@@ -92,3 +92,17 @@ nav a:hover{transform:translateY(-2px)}
 .deck article:nth-child(3){animation-delay:.16s}
 }
 @keyframes arrive{from{opacity:0;transform:translateX(-12px)}}
+
+#smartSearch{margin:16px 0;padding:14px 18px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow-wrap:anywhere}
+#smartSearch[open]{border-color:var(--accent)}
+#smartSearch summary span{display:inline-block;margin-left:8px;font-size:12px;padding:2px 8px;border-radius:20px;background:var(--bg);color:var(--muted)}
+#smartSearch input{flex:1 1 260px;min-width:0;margin:0}
+#smartSearch .row{gap:8px;margin-top:5px}
+#smartHelp,#smartStatus{font-size:14px}
+#smartStatus:not(:empty){margin:12px 0 0;color:var(--accent)}
+#smartSearch :is(p,ol):empty{display:none}
+#smartResults{margin:8px 0 0;padding-left:24px}
+#smartResults li{border-top:1px solid var(--line);padding:8px 0}
+#smartResults li::marker{color:var(--accent);font-weight:700}
+#smartResults button{white-space:normal;text-align:left}
+#smartResults p{margin:4px 0}
